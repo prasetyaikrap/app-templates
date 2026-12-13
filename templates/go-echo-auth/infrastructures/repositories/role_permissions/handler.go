@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"go-serviceboilerplate/commons/models"
 	"go-serviceboilerplate/infrastructures/databases"
-	"go-serviceboilerplate/infrastructures/databases/postgres"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -18,22 +17,6 @@ type RolePermissionsRepositories struct {
 
 func NewRolePermissionsRepositories(dbInstances *databases.DatabaseInstance) *RolePermissionsRepositories {
 	return &RolePermissionsRepositories{dbInstances}
-}
-
-// SyncCatalog upserts the permission catalog and deletes permissions that are no longer in it, together with the
-// role_permissions rows that granted them.
-func (r *RolePermissionsRepositories) SyncCatalog(ctx context.Context, catalog []models.PermissionDefinition) error {
-	return r.dbInstances.MainDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return postgres.SyncPermissionCatalog(tx, catalog)
-	})
-}
-
-// SyncSystemRoles upserts the system roles and resets their permissions to the given definitions. Custom roles are
-// not touched. Run SyncCatalog first, so every granted permission exists.
-func (r *RolePermissionsRepositories) SyncSystemRoles(ctx context.Context, roles []models.SystemRoleDefinition) error {
-	return r.dbInstances.MainDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return postgres.SyncSystemRoles(tx, roles)
-	})
 }
 
 // GetUserAccess loads, with one query, the union of the permissions of every role the user holds and whether the
@@ -115,20 +98,6 @@ func (r *RolePermissionsRepositories) GetRolesByIDs(ctx context.Context, roleIDs
 	}
 
 	return roles, nil
-}
-
-// GetRoleByKey returns the system role with that key, or models.ErrRoleNotFound.
-func (r *RolePermissionsRepositories) GetRoleByKey(ctx context.Context, key string) (*models.Role, error) {
-	var role models.Role
-	if err := r.dbInstances.MainDB.WithContext(ctx).Preload("Permissions").First(&role, "key = ?", key).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, models.ErrRoleNotFound
-		}
-
-		return nil, fmt.Errorf("role permissions get role by key %q: %w", key, err)
-	}
-
-	return &role, nil
 }
 
 // CreateRole inserts a custom role together with its permissions, in one transaction. It returns
@@ -279,7 +248,7 @@ func (r *RolePermissionsRepositories) ReplaceUserRoles(ctx context.Context, user
 
 // AddUserRoleByKey gives the user the system role with that key. Holding it already is not an error.
 func (r *RolePermissionsRepositories) AddUserRoleByKey(ctx context.Context, userID, roleKey string) error {
-	role, err := r.GetRoleByKey(ctx, roleKey)
+	role, err := r.getRoleByKey(ctx, roleKey)
 	if err != nil {
 		return err
 	}

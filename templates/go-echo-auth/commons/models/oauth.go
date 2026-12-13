@@ -13,7 +13,6 @@ const (
 	OAuthGrantAuthorizationCode = "authorization_code"
 	OAuthGrantRefreshToken      = "refresh_token"
 	OAuthGrantClientCredentials = "client_credentials"
-
 )
 
 const (
@@ -24,7 +23,6 @@ const (
 	OAuthErrorUnsupportedGrantType = "unsupported_grant_type"
 	OAuthErrorAccessDenied         = "access_denied"
 	OAuthErrorServerError          = "server_error"
-
 )
 
 var (

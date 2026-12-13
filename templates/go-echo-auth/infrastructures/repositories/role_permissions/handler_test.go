@@ -13,28 +13,6 @@ import (
 	"time"
 )
 
-func TestSyncCatalogAndSystemRoles(t *testing.T) {
-	db := testdb.Open(t)
-	repo := repositoryRolePermissions.NewRolePermissionsRepositories(&databases.DatabaseInstance{MainDB: db})
-	ctx := context.Background()
-
-	if err := repo.SyncCatalog(ctx, constants.PERMISSION_CATALOG); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.SyncSystemRoles(ctx, constants.SYSTEM_ROLES); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.SyncSystemRoles(ctx, constants.SYSTEM_ROLES); err != nil {
-		t.Fatalf("a second sync must not fail: %v", err)
-	}
-
-	var roles int64
-	db.Model(&models.Role{}).Count(&roles)
-	if roles != 4 {
-		t.Errorf("roles = %d, want 4", roles)
-	}
-}
-
 func TestGetUserAccessReturnsTheUnionOfRoles(t *testing.T) {
 	db := testdb.Open(t)
 	testdb.Seed(t, db)

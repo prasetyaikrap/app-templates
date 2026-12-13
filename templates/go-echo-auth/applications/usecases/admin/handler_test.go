@@ -109,8 +109,8 @@ func (f *fixture) createUser(t *testing.T, email string, roleKeys ...string) *mo
 func (f *fixture) roleID(t *testing.T, key string) string {
 	t.Helper()
 
-	role, err := f.roles.GetRoleByKey(context.Background(), key)
-	if err != nil {
+	var role models.Role
+	if err := f.db.First(&role, "key = ?", key).Error; err != nil {
 		t.Fatal(err)
 	}
 
