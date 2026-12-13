@@ -1,6 +1,8 @@
 package configurations
 
 import (
+	"go-serviceboilerplate/commons/models"
+	"time"
 	"os"
 	"os/exec"
 	"slices"
@@ -96,14 +98,134 @@ func ptr(s string) *string { return &s }
 
 // Headers the frontend sends on every request must pass the browser's CORS preflight
 func TestCORSAllowsFrontendHeaders(t *testing.T) {
-	t.Setenv("PORT", "3000")
-	t.Setenv("CLIENT_ID", "TEST")
+	setRequiredEnv(t)
 
 	allowed := GetENVConfig().Application.CORSConfig.AllowHeaders
 
-	for _, header := range []string{"X-Client-Id", "X-Client-Version", "X-Renew-Token", "Authorization", "Content-Type", "X-Request-Id"} {
+	for _, header := range []string{"X-Client-Version", "Authorization", "Content-Type", "X-Request-Id"} {
 		if !slices.Contains(allowed, header) {
 			t.Errorf("CORS AllowHeaders is missing %q", header)
 		}
+	}
+}
+
+
+func setRequiredEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("PORT", "3000")
+	t.Setenv("CLIENT_ID", "TEST")
+	t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
+	t.Setenv("AUTH_ISSUER", "test-issuer")
+	t.Setenv("AUTH_AUDIENCE", "test-audience")
+}
+
+func TestAuthEnvDefaults(t *testing.T) {
+	setRequiredEnv(t)
+	for _, key := range []string{"ACCESS_TOKEN_TTL", "BCRYPT_COST", "OAUTH_CLIENTS_FILE", "SUPERADMIN_EMAIL", "SUPERADMIN_PASSWORD", "SUPERADMIN_NAME",
+		"MAILER", "SMTP_PORT", "SMTP_TLS", "AUTH_RATE_LIMIT_PER_MINUTE", "AUTH_RATE_LIMIT_BURST"} {
+		t.Setenv(key, "")
+	}
+
+	cfg := GetENVConfig()
+
+	if cfg.Auth.AccessTokenTTL != 10*time.Minute || cfg.Auth.BcryptCost != 12 || cfg.Auth.ClientsFile != "files/oauth_clients.json" {
+		t.Errorf("unexpected auth defaults: %+v", cfg.Auth)
+	}
+	if cfg.Auth.Superadmin.Email != "" || cfg.Auth.Superadmin.Name != "Super Admin" {
+		t.Errorf("unexpected superadmin defaults: %+v", cfg.Auth.Superadmin)
+	}
+	if cfg.Mailer.Driver != "none" || cfg.Mailer.SMTPPort != 587 || !cfg.Mailer.SMTPTLS {
+		t.Errorf("unexpected mailer defaults: %+v", cfg.Mailer)
+	}
+	if cfg.RateLimit.PerMinute != 10 || cfg.RateLimit.Burst != 5 {
+		t.Errorf("unexpected rate limit defaults: %+v", cfg.RateLimit)
+	}
+}
+
+func TestSuperadminEmailIsLowercased(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("SUPERADMIN_EMAIL", "  Root@Example.COM ")
+
+	if got := GetENVConfig().Auth.Superadmin.Email; got != "root@example.com" {
+		t.Errorf("got %q, want root@example.com", got)
+	}
+}
+
+func validAuth() (models.AuthConfig, models.MailerConfig) {
+	return models.AuthConfig{
+			JWTSecret: strings.Repeat("s", 32), Issuer: "iss", Audience: "aud", AccessTokenTTL: 10 * time.Minute, BcryptCost: 12,
+		},
+		models.MailerConfig{Driver: "none"}
+}
+
+func TestValidateAuthConfig(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(*models.AuthConfig, *models.MailerConfig)
+		wantErr string // empty = valid
+	}{
+		{name: "valid", mutate: func(*models.AuthConfig, *models.MailerConfig) {}},
+		{name: "short secret", mutate: func(a *models.AuthConfig, _ *models.MailerConfig) { a.JWTSecret = "short" }, wantErr: "JWT_SECRET must be at least 32 bytes"},
+		{name: "empty issuer", mutate: func(a *models.AuthConfig, _ *models.MailerConfig) { a.Issuer = "" }, wantErr: "AUTH_ISSUER"},
+		{name: "empty audience", mutate: func(a *models.AuthConfig, _ *models.MailerConfig) { a.Audience = "" }, wantErr: "AUTH_AUDIENCE"},
+		{name: "zero ttl", mutate: func(a *models.AuthConfig, _ *models.MailerConfig) { a.AccessTokenTTL = 0 }, wantErr: "ACCESS_TOKEN_TTL"},
+		{name: "bcrypt cost too low", mutate: func(a *models.AuthConfig, _ *models.MailerConfig) { a.BcryptCost = 9 }, wantErr: "BCRYPT_COST"},
+		{name: "bcrypt cost too high", mutate: func(a *models.AuthConfig, _ *models.MailerConfig) { a.BcryptCost = 32 }, wantErr: "BCRYPT_COST"},
+		{name: "log mailer", mutate: func(_ *models.AuthConfig, m *models.MailerConfig) { m.Driver = "log" }},
+		{name: "invalid mailer", mutate: func(_ *models.AuthConfig, m *models.MailerConfig) { m.Driver = "sendgrid" }, wantErr: "MAILER must be one of"},
+		{name: "smtp without host", mutate: func(_ *models.AuthConfig, m *models.MailerConfig) { m.Driver, m.From = "smtp", "a@b.c" }, wantErr: "SMTP_HOST"},
+		{name: "smtp without from", mutate: func(_ *models.AuthConfig, m *models.MailerConfig) { m.Driver, m.SMTPHost = "smtp", "smtp.example.com" }, wantErr: "MAIL_FROM"},
+		{name: "smtp complete", mutate: func(_ *models.AuthConfig, m *models.MailerConfig) {
+			m.Driver, m.SMTPHost, m.From = "smtp", "smtp.example.com", "a@b.c"
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			auth, mailer := validAuth()
+			tt.mutate(&auth, &mailer)
+
+			err := ValidateAuthConfig(auth, mailer)
+
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("error %v does not contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidateAuthConfigNeverPrintsSecrets(t *testing.T) {
+	auth, mailer := validAuth()
+	auth.JWTSecret = "supersecret"
+
+	err := ValidateAuthConfig(auth, mailer)
+	if err == nil || strings.Contains(err.Error(), "supersecret") {
+		t.Fatalf("error must exist and not contain the secret: %v", err)
+	}
+}
+
+// A short JWT_SECRET must stop startup (log.Fatalf), so it runs in a subprocess
+func TestShortJWTSecretExits(t *testing.T) {
+	if os.Getenv("TEST_SHORT_SECRET_SUBPROCESS") != "" {
+		GetENVConfig()
+		return
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestShortJWTSecretExits$")
+	cmd.Env = append(os.Environ(), "TEST_SHORT_SECRET_SUBPROCESS=1", "PORT=3000", "CLIENT_ID=TEST", "JWT_SECRET=short",
+		"AUTH_ISSUER=i", "AUTH_AUDIENCE=a")
+	output, err := cmd.CombinedOutput()
+
+	if err == nil {
+		t.Fatal("expected startup to fail with a short JWT_SECRET")
+	}
+	if !strings.Contains(string(output), "JWT_SECRET must be at least 32 bytes") {
+		t.Errorf("unexpected output: %s", output)
 	}
 }

@@ -33,12 +33,13 @@ func AccessTokenClaimsFromContext(ctx context.Context) (*models.AccessTokenClaim
 	return claims, ok && claims != nil
 }
 
-func WithRefreshTokenClaims(ctx context.Context, claims *models.RefreshTokenClaims) context.Context {
-	return context.WithValue(ctx, models.ContextKeyRefreshTokenClaims, claims)
+func WithPermissionSet(ctx context.Context, permissions models.PermissionSet) context.Context {
+	return context.WithValue(ctx, models.ContextKeyPermissionSet, permissions)
 }
 
-// RefreshTokenClaimsFromContext returns the verified refresh token claims. ok is false unless the request renews a token
-func RefreshTokenClaimsFromContext(ctx context.Context) (*models.RefreshTokenClaims, bool) {
-	claims, ok := ctx.Value(models.ContextKeyRefreshTokenClaims).(*models.RefreshTokenClaims)
-	return claims, ok && claims != nil
+// PermissionSetFromContext returns the caller's permissions, loaded by RequirePermission or RequireAnyPermission.
+// ok is false on routes that do not use them
+func PermissionSetFromContext(ctx context.Context) (models.PermissionSet, bool) {
+	permissions, ok := ctx.Value(models.ContextKeyPermissionSet).(models.PermissionSet)
+	return permissions, ok && permissions != nil
 }

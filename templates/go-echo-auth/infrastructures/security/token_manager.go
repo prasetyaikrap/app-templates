@@ -1,132 +1,103 @@
 package security
 
 import (
-	"errors"
+	"fmt"
 	"go-serviceboilerplate/commons/models"
-	"go-serviceboilerplate/commons/utils"
 	"go-serviceboilerplate/infrastructures/configurations"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 )
 
 type TokenManagerSecurity struct {
-	Configs 	*configurations.Configs
+	secret         []byte
+	issuer         string
+	audience       string
+	accessTokenTTL time.Duration
 }
 
-// JWT secrets are optional: only services that issue or verify user tokens need them.
-// Without a secret, signing and verifying that token type is refused, so tokens can never be signed with an empty key
 func NewTokenManagerSecurity(configs *configurations.Configs) *TokenManagerSecurity {
-	if configs.Envs.Application.JWTAccessSecret == "" {
-		configs.Logger.Warn("JWT_ACCESS_SECRET is not set: access tokens cannot be issued or verified, so authenticated routes will reject every request")
-	}
-	if configs.Envs.Application.JWTRefreshSecret == "" {
-		configs.Logger.Warn("JWT_REFRESH_SECRET is not set: refresh tokens cannot be issued or verified")
-	}
+	auth := configs.Envs.Auth
 
-	return &TokenManagerSecurity{configs}
+	return &TokenManagerSecurity{
+		secret:         []byte(auth.JWTSecret),
+		issuer:         auth.Issuer,
+		audience:       auth.Audience,
+		accessTokenTTL: auth.AccessTokenTTL,
+	}
 }
 
-// errJWTNotConfigured is returned when a token operation needs a secret that is not set
-var errJWTNotConfigured = errors.New("token authentication is not configured")
+// IssueUserAccessToken signs an access token for a logged-in user. It has no roles or permissions, those are checked in the database
+func (t *TokenManagerSecurity) IssueUserAccessToken(u models.UserTokenInput) (string, time.Duration, error) {
+	emailVerified := u.EmailVerified
+	claims := t.newClaims(u.UserID, u.ClientID, u.Scope)
+	claims.SessionID = u.SessionID
+	claims.EmailVerified = &emailVerified
 
-// parserOptions only accepts HS256 tokens, so a token cannot choose a different algorithm (algorithm confusion)
-func parserOptions(ignoreExpiry bool) []jwt.ParserOption {
-	opts := []jwt.ParserOption{jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()})}
-	if ignoreExpiry {
-		opts = append(opts, jwt.WithoutClaimsValidation())
-	}
-
-	return opts
+	return t.sign(claims)
 }
 
-func (s *TokenManagerSecurity) GenerateAccessToken(user any, client_id, session_id string, permissions []string, expiration time.Duration) (string, error) {
-	envConfigs := s.Configs.Envs
-	if envConfigs.Application.JWTAccessSecret == "" {
-		return "", errJWTNotConfigured
-	}
-	jwtSecret := []byte(envConfigs.Application.JWTAccessSecret)
-	now := time.Now().UTC()
-	claims := models.AccessTokenClaims{
-		Profile: models.UserProfileClaims{},
-		SessionID: session_id,
+// IssueServiceAccessToken signs an access token for a service (client_credentials): sub is the client ID, no sid or email_verified
+func (t *TokenManagerSecurity) IssueServiceAccessToken(clientID string, scopes []string) (string, time.Duration, error) {
+	return t.sign(t.newClaims(clientID, clientID, strings.Join(scopes, " ")))
+}
+
+func (t *TokenManagerSecurity) newClaims(subject, clientID, scope string) *models.AccessTokenClaims {
+	now := time.Now()
+
+	return &models.AccessTokenClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
-			Subject: "userID",
-			ExpiresAt: jwt.NewNumericDate(now.Add(expiration)),
+			Issuer:    t.issuer,
+			Audience:  jwt.ClaimStrings{t.audience},
+			Subject:   subject,
+			ID:        uuid.NewString(),
 			IssuedAt:  jwt.NewNumericDate(now),
-			Issuer: envConfigs.Application.ClientID,
-			Audience: jwt.ClaimStrings{client_id},
 			NotBefore: jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(t.accessTokenTTL)),
 		},
+		ClientID: clientID,
+		Scope:    scope,
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(jwtSecret)
 }
 
-func (s *TokenManagerSecurity) GenerateRefreshToken(user any, client_id, session_id string, permissions []string, expiration time.Duration) (string, error) {
-	envConfigs := s.Configs.Envs
-	if envConfigs.Application.JWTRefreshSecret == "" {
-		return "", errJWTNotConfigured
-	}
-	jwtSecret := []byte(envConfigs.Application.JWTRefreshSecret)
-	now := time.Now().UTC()
-	claims := models.RefreshTokenClaims{
-		Profile: models.UserProfileClaims{},
-		SessionID: session_id,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Subject: "userID",
-			ExpiresAt: jwt.NewNumericDate(now.Add(expiration)),
-			IssuedAt:  jwt.NewNumericDate(now),
-			Issuer: envConfigs.Application.ClientID,
-			Audience: jwt.ClaimStrings{client_id},
-			NotBefore: jwt.NewNumericDate(now),
-		},
-	}
+func (t *TokenManagerSecurity) sign(claims *models.AccessTokenClaims) (string, time.Duration, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(jwtSecret)
-}
+	token.Header["typ"] = accessTokenType
 
-func (s *TokenManagerSecurity) VerifyAccessToken(tokenStr string, ignoreExpiry bool) (*models.AccessTokenClaims, error) {
-	envConfigs := s.Configs.Envs
-	if envConfigs.Application.JWTAccessSecret == "" {
-		return nil, utils.NewAuthenticationError(errJWTNotConfigured)
-	}
-	jwtSecret := []byte(envConfigs.Application.JWTAccessSecret)
-	token, err := jwt.ParseWithClaims(tokenStr, &models.AccessTokenClaims{}, func(token *jwt.Token) (interface{}, error) {
-		return jwtSecret, nil
-	}, parserOptions(ignoreExpiry)...)
-
+	signed, err := token.SignedString(t.secret)
 	if err != nil {
-		return nil, utils.NewAuthenticationError(err)
+		return "", 0, fmt.Errorf("token manager sign access token: %w", err)
 	}
 
-	claims, ok := token.Claims.(*models.AccessTokenClaims)
+	return signed, t.accessTokenTTL, nil
+}
 
-	if(!token.Valid || !ok) {
-		return nil, utils.NewAuthenticationError(errors.New("invalid access token"))
+// VerifyAccessToken accepts only HS256 tokens signed with JWT_SECRET, with header typ "at+jwt", the configured iss and aud,
+// an exp claim that has not passed (30 s leeway) and a subject. Every failure wraps models.ErrInvalidAccessToken
+func (t *TokenManagerSecurity) VerifyAccessToken(token string) (*models.AccessTokenClaims, error) {
+	claims := &models.AccessTokenClaims{}
+
+	parsed, err := jwt.ParseWithClaims(token, claims, func(*jwt.Token) (any, error) {
+		return t.secret, nil
+	},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(t.issuer),
+		jwt.WithAudience(t.audience),
+		jwt.WithExpirationRequired(),
+		jwt.WithLeeway(accessTokenLeeway),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", models.ErrInvalidAccessToken, err)
 	}
+
+	if typ, _ := parsed.Header["typ"].(string); typ != accessTokenType {
+		return nil, fmt.Errorf("%w: unexpected typ header", models.ErrInvalidAccessToken)
+	}
+	if claims.Subject == "" || claims.ClientID == "" {
+		return nil, fmt.Errorf("%w: missing sub or client_id", models.ErrInvalidAccessToken)
+	}
+
 	return claims, nil
 }
-
-func (s *TokenManagerSecurity) VerifyRefreshToken(tokenStr string, ignoreExpiry bool) (*models.RefreshTokenClaims, error) {
-	envConfigs := s.Configs.Envs
-	if envConfigs.Application.JWTRefreshSecret == "" {
-		return nil, utils.NewAuthenticationError(errJWTNotConfigured)
-	}
-	jwtSecret := []byte(envConfigs.Application.JWTRefreshSecret)
-	token, err := jwt.ParseWithClaims(tokenStr, &models.RefreshTokenClaims{}, func(token *jwt.Token) (interface{}, error) {
-		return jwtSecret, nil
-	}, parserOptions(ignoreExpiry)...)
-
-	if err != nil {
-		return nil, utils.NewAuthenticationError(err)
-	}
-
-	claims, ok := token.Claims.(*models.RefreshTokenClaims)
-
-	if(!token.Valid || !ok) {
-		return nil, utils.NewAuthenticationError(errors.New("invalid refresh token"))
-	}
-	return claims, nil
-}
-

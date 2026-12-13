@@ -1,10 +1,10 @@
 package utils_test
 
 import (
+	"go-serviceboilerplate/commons/models"
 	"context"
 	"testing"
 
-	"go-serviceboilerplate/commons/models"
 	"go-serviceboilerplate/commons/utils"
 )
 
@@ -32,19 +32,5 @@ func TestAccessTokenClaimsFromContext(t *testing.T) {
 	}
 	if _, ok := utils.AccessTokenClaimsFromContext(utils.WithAccessTokenClaims(context.Background(), nil)); ok {
 		t.Error("nil claims: ok should be false")
-	}
-
-	refreshCtx := utils.WithRefreshTokenClaims(context.Background(), &models.RefreshTokenClaims{SessionID: "r"})
-	if _, ok := utils.AccessTokenClaimsFromContext(refreshCtx); ok {
-		t.Error("refresh claims must not be readable as access claims")
-	}
-}
-
-func TestRefreshTokenClaimsFromContext(t *testing.T) {
-	ctx := utils.WithRefreshTokenClaims(context.Background(), &models.RefreshTokenClaims{SessionID: "session-2"})
-
-	got, ok := utils.RefreshTokenClaimsFromContext(ctx)
-	if !ok || got.SessionID != "session-2" {
-		t.Errorf("got (%+v, %v), want session-2", got, ok)
 	}
 }

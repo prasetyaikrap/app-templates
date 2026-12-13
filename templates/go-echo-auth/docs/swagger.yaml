@@ -1,7 +1,1092 @@
+definitions:
+  models.AdminPasswordResetRequest:
+    properties:
+      client_id:
+        type: string
+      id:
+        type: string
+    required:
+    - id
+    type: object
+  models.AdminPasswordResetResponse:
+    properties:
+      reset_link:
+        type: string
+      sent:
+        type: boolean
+    type: object
+  models.AdminReplaceRolesRequest:
+    properties:
+      id:
+        type: string
+      role_ids:
+        items:
+          type: string
+        minItems: 1
+        type: array
+    required:
+    - id
+    - role_ids
+    type: object
+  models.AdminUpdateUserRequest:
+    properties:
+      email_verified:
+        type: boolean
+      id:
+        type: string
+      suspended:
+        type: boolean
+    required:
+    - id
+    type: object
+  models.AdminUserResponse:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      email_verified:
+        type: boolean
+      full_name:
+        type: string
+      id:
+        type: string
+      is_system:
+        type: boolean
+      roles:
+        items:
+          $ref: '#/definitions/models.RoleSummary'
+        type: array
+      suspended:
+        type: boolean
+      updated_at:
+        type: string
+    type: object
+  models.ChangePasswordRequest:
+    properties:
+      current_password:
+        type: string
+      new_password:
+        type: string
+    required:
+    - current_password
+    - new_password
+    type: object
+  models.CreateRoleRequest:
+    properties:
+      description:
+        maxLength: 1000
+        type: string
+      name:
+        maxLength: 100
+        minLength: 1
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+    required:
+    - name
+    type: object
+  models.FeaturesResponse:
+    properties:
+      email_verification:
+        type: boolean
+      password_reset:
+        type: boolean
+      registration:
+        type: boolean
+    type: object
+  models.ForgotPasswordRequest:
+    properties:
+      client_id:
+        type: string
+      email:
+        maxLength: 255
+        type: string
+    required:
+    - client_id
+    - email
+    type: object
+  models.MeResponse:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      email_verified:
+        type: boolean
+      full_name:
+        type: string
+      id:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+      roles:
+        items:
+          $ref: '#/definitions/models.RoleSummary'
+        type: array
+    type: object
+  models.OAuthAuthorizeRequest:
+    properties:
+      client_id:
+        type: string
+      code_challenge:
+        type: string
+      code_challenge_method:
+        type: string
+      email:
+        type: string
+      password:
+        type: string
+      scope:
+        type: string
+    type: object
+  models.OAuthAuthorizeResponse:
+    properties:
+      authorization_code:
+        type: string
+      expires_in:
+        type: integer
+    type: object
+  models.OAuthErrorResponse:
+    properties:
+      error:
+        type: string
+      error_description:
+        type: string
+    type: object
+  models.Permission:
+    properties:
+      category:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      key:
+        type: string
+      name:
+        type: string
+      resource:
+        type: string
+      sort_order:
+        type: integer
+      updated_at:
+        type: string
+    type: object
+  models.PermissionGroup:
+    properties:
+      category:
+        type: string
+      permissions:
+        items:
+          $ref: '#/definitions/models.Permission'
+        type: array
+    type: object
+  models.RegisterRequest:
+    properties:
+      client_id:
+        type: string
+      email:
+        maxLength: 255
+        type: string
+      full_name:
+        maxLength: 150
+        minLength: 1
+        type: string
+      password:
+        type: string
+    required:
+    - client_id
+    - email
+    - full_name
+    - password
+    type: object
+  models.RegisterResponse:
+    properties:
+      email:
+        type: string
+      email_verified:
+        type: boolean
+      full_name:
+        type: string
+      id:
+        type: string
+    type: object
+  models.ResetPasswordRequest:
+    properties:
+      new_password:
+        type: string
+      token:
+        type: string
+    required:
+    - new_password
+    - token
+    type: object
+  models.RoleResponse:
+    properties:
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      is_system:
+        type: boolean
+      key:
+        type: string
+      name:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+      updated_at:
+        type: string
+    type: object
+  models.RoleSummary:
+    properties:
+      id:
+        type: string
+      key:
+        type: string
+      name:
+        type: string
+    type: object
+  models.TokenResponse:
+    properties:
+      access_token:
+        type: string
+      expires_in:
+        type: integer
+      refresh_token:
+        type: string
+      scope:
+        type: string
+      token_type:
+        type: string
+    type: object
+  models.UpdateRoleRequest:
+    properties:
+      description:
+        maxLength: 1000
+        type: string
+      id:
+        type: string
+      name:
+        maxLength: 100
+        minLength: 1
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+    required:
+    - id
+    type: object
+  models.VerifyEmailRequest:
+    properties:
+      token:
+        type: string
+    required:
+    - token
+    type: object
+  utils.ErrorResponseConfig:
+    properties:
+      code:
+        type: integer
+      error: {}
+      message:
+        type: string
+    type: object
+  utils.Metadata:
+    properties:
+      current_page:
+        type: integer
+      next_cursor:
+        type: string
+      per_page:
+        type: integer
+      prev_cursor:
+        type: string
+      total_count:
+        type: integer
+      total_page:
+        type: integer
+    type: object
+  utils.SuccessResponseConfig:
+    properties:
+      code:
+        type: integer
+      data: {}
+      message:
+        type: string
+    type: object
+  utils.SuccessResponseWithMetadataConfig:
+    properties:
+      code:
+        type: integer
+      data: {}
+      message:
+        type: string
+      metadata:
+        $ref: '#/definitions/utils.Metadata'
+    type: object
 info:
   contact: {}
   description: Boilerplate Go Echo API Service
   title: Boilerplate Go Echo API Service
   version: "1.0"
-paths: {}
+paths:
+  /admin/permissions:
+    get:
+      description: Needs rbac_access.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/models.PermissionGroup'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: The permission catalog, grouped by category
+      tags:
+      - Admin
+  /admin/roles:
+    get:
+      description: Needs rbac_access.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/models.RoleResponse'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List roles
+      tags:
+      - Admin
+    post:
+      consumes:
+      - application/json
+      description: Needs rbac_create. The caller can only grant permissions they hold.
+      parameters:
+      - description: Role
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.CreateRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.RoleResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: Create a custom role
+      tags:
+      - Admin
+  /admin/roles/{id}:
+    delete:
+      description: Needs rbac_delete. System roles and roles that a user holds cannot
+        be deleted.
+      parameters:
+      - description: Role ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.SuccessResponseConfig'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: Delete a custom role
+      tags:
+      - Admin
+    get:
+      description: Needs rbac_access.
+      parameters:
+      - description: Role ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.RoleResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: Get a role
+      tags:
+      - Admin
+    patch:
+      consumes:
+      - application/json
+      description: Needs rbac_modify. System roles are read-only.
+      parameters:
+      - description: Role ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Fields to change
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.UpdateRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.RoleResponse'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: Update a custom role
+      tags:
+      - Admin
+  /admin/users:
+    get:
+      description: 'Needs user_management_access. Filters: queries={"email":"...","full_name":"..."}
+        (contains, case-insensitive). Sort: _sort=email,-created_at.'
+      parameters:
+      - description: JSON filters
+        in: query
+        name: queries
+        type: string
+      - description: Comma separated sort fields, - for descending
+        in: query
+        name: _sort
+        type: string
+      - description: Page size (default 20)
+        in: query
+        name: _limit
+        type: integer
+      - description: Page number
+        in: query
+        name: _page
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseWithMetadataConfig'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/models.AdminUserResponse'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List users
+      tags:
+      - Admin
+  /admin/users/{id}:
+    get:
+      description: Needs user_management_access.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.AdminUserResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: Get a user
+      tags:
+      - Admin
+    patch:
+      consumes:
+      - application/json
+      description: Needs user_management_modify. Suspending revokes the user's sessions.
+        Refuses the env-managed account.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Fields to change
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.AdminUpdateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.AdminUserResponse'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: Suspend, unsuspend or mark a user's email verified
+      tags:
+      - Admin
+  /admin/users/{id}/password-reset:
+    post:
+      consumes:
+      - application/json
+      description: 'Needs user_management_modify. Emails the link when email is configured,
+        otherwise returns it in the response. Optional body {"client_id": "..."} picks
+        the app whose reset page the link opens (default: the admin''s own client).'
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Optional client
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/models.AdminPasswordResetRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.AdminPasswordResetResponse'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: Create a password reset link for a user
+      tags:
+      - Admin
+  /admin/users/{id}/roles:
+    put:
+      consumes:
+      - application/json
+      description: Needs user_management_assign_role, and the caller must hold every
+        permission of each role added or removed. The superadmin role is never assignable.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The user's new role IDs
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.AdminReplaceRolesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.AdminUserResponse'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: Replace a user's roles
+      tags:
+      - Admin
+  /admin/users/{id}/sessions:
+    delete:
+      description: Needs user_management_revoke_sessions. Refuses the env-managed
+        account.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.SuccessResponseConfig'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: Log a user out everywhere
+      tags:
+      - Admin
+  /auth/features:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.FeaturesResponse'
+              type: object
+      summary: Which account flows are available
+      tags:
+      - Accounts
+  /auth/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.MeResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: The logged-in user's profile, roles and permissions
+      tags:
+      - Accounts
+  /auth/me/password:
+    put:
+      consumes:
+      - application/json
+      description: Revokes the user's other sessions. The current session stays logged
+        in.
+      parameters:
+      - description: Current and new password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.ChangePasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.SuccessResponseConfig'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: Change the password
+      tags:
+      - Accounts
+  /auth/me/sessions:
+    delete:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.SuccessResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: Log out everywhere
+      tags:
+      - Accounts
+  /auth/password/forgot:
+    post:
+      consumes:
+      - application/json
+      description: Always answers 202 for a valid request, whether or not the email
+        has an account.
+      parameters:
+      - description: Email and client
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.ForgotPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/utils.SuccessResponseConfig'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      summary: Ask for a password reset email
+      tags:
+      - Accounts
+  /auth/password/reset:
+    post:
+      consumes:
+      - application/json
+      description: Revokes every session of the account.
+      parameters:
+      - description: Token and new password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.ResetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.SuccessResponseConfig'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      summary: Set a new password with a reset token
+      tags:
+      - Accounts
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Creates an account with the member role and, when email is configured,
+        sends a verification email. The app then runs the normal login flow.
+      parameters:
+      - description: Account details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.RegisterResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      summary: Create an account
+      tags:
+      - Accounts
+  /auth/verify-email:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Token from the verification email
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.VerifyEmailRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.SuccessResponseConfig'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      summary: Verify an email address
+      tags:
+      - Accounts
+  /auth/verify-email/resend:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/utils.SuccessResponseConfig'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      security:
+      - BearerAuth: []
+      summary: Resend the verification email
+      tags:
+      - Accounts
+  /oauth/authorize:
+    post:
+      consumes:
+      - application/json
+      description: Checks the user's email and password and returns a 60 second authorization
+        code bound to the PKCE code_challenge. Exchange it at /oauth/token. Errors
+        use RFC 6749 bodies.
+      parameters:
+      - description: Login with PKCE challenge
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.OAuthAuthorizeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.OAuthAuthorizeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.OAuthErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      summary: Log in and get an authorization code
+      tags:
+      - OAuth
+  /oauth/revoke:
+    post:
+      consumes:
+      - application/x-www-form-urlencoded
+      description: Form-encoded. Always answers 200 (RFC 7009), whether or not the
+        token existed.
+      parameters:
+      - description: Refresh token
+        in: formData
+        name: token
+        required: true
+        type: string
+      - description: refresh_token
+        in: formData
+        name: token_type_hint
+        type: string
+      - description: Client ID
+        in: formData
+        name: client_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+      summary: Revoke a refresh token
+      tags:
+      - OAuth
+  /oauth/token:
+    post:
+      consumes:
+      - application/x-www-form-urlencoded
+      description: Form-encoded. grant_type=authorization_code (code, code_verifier,
+        client_id), refresh_token (refresh_token, client_id) or client_credentials
+        (HTTP Basic client authentication, optional scope). Returns an access token
+        and, except for client_credentials, a rotated refresh token.
+      parameters:
+      - description: authorization_code, refresh_token or client_credentials
+        in: formData
+        name: grant_type
+        required: true
+        type: string
+      - description: Client ID (authorization_code, refresh_token)
+        in: formData
+        name: client_id
+        type: string
+      - description: Authorization code
+        in: formData
+        name: code
+        type: string
+      - description: PKCE code verifier
+        in: formData
+        name: code_verifier
+        type: string
+      - description: Refresh token
+        in: formData
+        name: refresh_token
+        type: string
+      - description: Space separated scopes (client_credentials)
+        in: formData
+        name: scope
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.TokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.OAuthErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/models.OAuthErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
+      summary: Get tokens
+      tags:
+      - OAuth
+securityDefinitions:
+  BearerAuth:
+    description: Type "Bearer" followed by a space and the access token
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

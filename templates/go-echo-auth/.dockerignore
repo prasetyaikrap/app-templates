@@ -23,3 +23,6 @@ docker-compose.yml
 docker
 .dockerignore
 *.md
+
+# Per-environment OAuth clients, mounted at runtime instead of baked into the image
+files/oauth_clients.json

@@ -1,30 +1,19 @@
 package models
 
 import (
+	"errors"
 	"os"
 	"time"
 
 	"github.com/labstack/echo/v4/middleware"
 )
 
-// ApplicationConfig holds the service-level settings (server, client verification, auth tokens)
+// ApplicationConfig holds the service-level settings (server, timeouts, CORS)
 type ApplicationConfig struct {
 	// Port the HTTP server listens on (env: PORT, required)
 	Port 					string
-	// ClientID identifies this service. Used as the JWT issuer (env: CLIENT_ID, required)
+	// ClientID identifies this service, e.g. as the MongoDB app name (env: CLIENT_ID, required)
 	ClientID				string
-	// AllowedCleintIDs lists the X-Client-Id values allowed to call this service. "*" allows all (env: ALLOWED_CLIENT_IDS, comma separated)
-	AllowedCleintIDs 		[]string
-	// SecretToken is compared with the X-Service-Token header for service-to-service calls (env: SERVICE_TOKEN)
-	SecretToken				string
-	// JWTAccessSecret signs and verifies access tokens (env: JWT_ACCESS_SECRET)
-	JWTAccessSecret			string
-	// JWTRefreshSecret signs and verifies refresh tokens. Keep it different from JWTAccessSecret (env: JWT_REFRESH_SECRET)
-	JWTRefreshSecret		string
-	// AccessTokenExpiration is the access token lifetime (env: ACCESS_TOKEN_EXPIRATION in minutes, default 30)
-	AccessTokenExpiration 	time.Duration
-	// RefreshTokenExpiration is the refresh token lifetime (env: REFRESH_TOKEN_EXPIRATION in minutes, default 7 days)
-	RefreshTokenExpiration 	time.Duration
 	// RequestTimeout is the deadline set on every HTTP request's context. Database, cache and broker calls made with that ctx
 	// are cancelled when it passes, and the request returns 503. Zero disables it (env: REQUEST_TIMEOUT in seconds, default 30)
 	RequestTimeout 			time.Duration
@@ -46,7 +35,7 @@ type ApplicationConfig struct {
 	// RequestBodyLimit rejects request bodies larger than this with 413, e.g. "10M", "512K", "1G". "0" disables it
 	// (env: REQUEST_BODY_LIMIT, default "10M")
 	RequestBodyLimit 		string
-	// CORSConfig is applied to every route. Origins come from ALLOWED_ORIGINS (comma separated, default "*")
+	// CORSConfig is applied to every route. Allowed origins are the union of every OAuth client's allowed_origins and are set in main.go once the clients file is loaded. No cookies are used, so credentials are off
 	CORSConfig				middleware.CORSConfig
 }
 
@@ -172,10 +161,48 @@ type StompConfig struct {
 	ReconnectInterval 	time.Duration
 }
 
+// AuthConfig holds the OAuth2 and token settings
+type AuthConfig struct {
+	JWTSecret      string           // signs and verifies access tokens
+	Issuer         string           // "iss" claim of access tokens
+	Audience       string           // "aud" claim of access tokens
+	AccessTokenTTL time.Duration    // access token lifetime
+	BcryptCost     int              // bcrypt work factor for password hashes
+	ClientsFile    string           // path of the OAuth clients JSON file
+	Superadmin     SuperadminConfig // env-managed break-glass account
+}
+
+// SuperadminConfig describes the env-managed superadmin account
+type SuperadminConfig struct {
+	Email    string // login email; empty disables the account
+	Password string // applied on startup when set
+	Name     string // display name
+}
+
+// MailerConfig holds the outgoing email settings
+type MailerConfig struct {
+	Driver       string // none, log or smtp
+	SMTPHost     string // SMTP server host
+	SMTPPort     int    // SMTP server port
+	SMTPUsername string // SMTP login user
+	SMTPPassword string // SMTP login password
+	SMTPTLS      bool   // encrypts the SMTP connection
+	From         string // sender address of every email
+}
+
+// RateLimitConfig holds the per-IP limit of the sensitive auth endpoints
+type RateLimitConfig struct {
+	PerMinute int // requests allowed per IP per minute
+	Burst     int // requests an IP may send at once
+}
+
 // ENVConfig is the root configuration loaded from environment variables (and .env if present) on startup
 type ENVConfig struct {
 	// Application holds the service-level settings
 	Application 	ApplicationConfig
+	Auth 		AuthConfig // the OAuth2 / token settings
+	Mailer 		MailerConfig // the outgoing email settings
+	RateLimit 	RateLimitConfig // the per-IP limit for the sensitive auth endpoints
 	// MainDB is the primary Postgres database (env prefix: DB_)
 	MainDB		PostgresConfig
 	// MainMongo is the primary MongoDB database (env prefix: MONGO_)
@@ -189,3 +216,12 @@ type ENVConfig struct {
 	// MainLocalStorage is the primary local filesystem storage (env prefix: LOCAL_STORAGE_)
 	MainLocalStorage	LocalStorageConfig
 }
+
+var (
+	ErrAuthIssuerEmpty    = errors.New("AUTH_ISSUER must not be empty")
+	ErrAuthAudienceEmpty  = errors.New("AUTH_AUDIENCE must not be empty")
+	ErrAccessTokenTTLZero = errors.New("ACCESS_TOKEN_TTL must be greater than 0")
+	ErrSMTPHostRequired   = errors.New("SMTP_HOST is required when MAILER=smtp")
+	ErrMailFromRequired   = errors.New("MAIL_FROM is required when MAILER=smtp")
+	ErrOAuthClientNoID    = errors.New("a client has no client_id")
+)

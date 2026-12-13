@@ -4,26 +4,41 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	usecaseAccounts "go-serviceboilerplate/applications/usecases/accounts"
+	usecaseAdmin "go-serviceboilerplate/applications/usecases/admin"
 	usecaseAuthentications "go-serviceboilerplate/applications/usecases/authentications"
+	usecaseOAuth "go-serviceboilerplate/applications/usecases/oauth"
 	usecaseSystem "go-serviceboilerplate/applications/usecases/system"
 	"go-serviceboilerplate/commons/utils"
 	_ "go-serviceboilerplate/docs"
 	"go-serviceboilerplate/infrastructures/configurations"
 	"go-serviceboilerplate/infrastructures/databases"
-	repositoryAuthentications "go-serviceboilerplate/infrastructures/repositories/authentications"
+	"go-serviceboilerplate/infrastructures/mailers"
+	"go-serviceboilerplate/infrastructures/oauth_clients"
+	repositoryOAuth "go-serviceboilerplate/infrastructures/repositories/oauth"
+	repositoryRolePermissions "go-serviceboilerplate/infrastructures/repositories/role_permissions"
 	repositorySystem "go-serviceboilerplate/infrastructures/repositories/system"
+	repositoryUserTokens "go-serviceboilerplate/infrastructures/repositories/user_tokens"
+	repositoryUsers "go-serviceboilerplate/infrastructures/repositories/users"
 	"go-serviceboilerplate/infrastructures/security"
-	"go-serviceboilerplate/interfaces/http/api/health"
-	"go-serviceboilerplate/interfaces/http/api/system"
-	authMiddleware "go-serviceboilerplate/interfaces/http/middlewares/authentications"
+	accountsAPI "go-serviceboilerplate/interfaces/http/api/accounts"
+	adminAPI "go-serviceboilerplate/interfaces/http/api/admin"
+	healthAPI "go-serviceboilerplate/interfaces/http/api/health"
+	oauthAPI "go-serviceboilerplate/interfaces/http/api/oauth"
+	systemAPI "go-serviceboilerplate/interfaces/http/api/system"
+	authenticationsMiddleware "go-serviceboilerplate/interfaces/http/middlewares/authentications"
 	loggerMiddleware "go-serviceboilerplate/interfaces/http/middlewares/logger"
+	noStoreMiddleware "go-serviceboilerplate/interfaces/http/middlewares/no_store"
 	panicRecoveryMiddleware "go-serviceboilerplate/interfaces/http/middlewares/panic_recovery"
+	rateLimitMiddleware "go-serviceboilerplate/interfaces/http/middlewares/rate_limit"
 	requestContextMiddleware "go-serviceboilerplate/interfaces/http/middlewares/request_context"
 	requestLimitMiddleware "go-serviceboilerplate/interfaces/http/middlewares/request_limit"
 	"go-serviceboilerplate/interfaces/http/validator"
+	startupInterface "go-serviceboilerplate/interfaces/startup"
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 
 	"github.com/labstack/echo/v4"
@@ -34,6 +49,10 @@ import (
 // @title Boilerplate Go Echo API Service
 // @version 1.0
 // @description Boilerplate Go Echo API Service
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
+// @description Type "Bearer" followed by a space and the access token
 func main() {
 	// os.Exit skips deferred calls, so the app runs in run() and only the exit code is handled here.
 	// A non-zero code tells the container runtime (Kubernetes, Docker) that the app failed
@@ -52,28 +71,56 @@ func run() int {
 	// Initialize database instances
 	dbInstances := databases.NewDatabaseInstance(configs)
 
+	// OAuth clients (web, ios, admin, services...). Startup fails when the file is missing or invalid
+	clientsRegistry := oauth_clients.LoadRegistry(configs)
+
 	// Security
-	passwordHashSecurity := security.NewPasswordHashSecurity(configs, 10)
+	passwordHashSecurity := security.NewPasswordHashSecurity(configs)
 	tokenManagerSecurity := security.NewTokenManagerSecurity(configs)
+
+	// Mailer
+	mailer := mailers.NewMailer(configs)
 
 	// Repositories
 	systemRepositories := repositorySystem.NewSystemRepositories(dbInstances)
-	authenticationsRepositories := repositoryAuthentications.NewAuthenticationsRepositories(dbInstances, configs)
+	usersRepositories := repositoryUsers.NewUsersRepositories(dbInstances)
+	oauthRepositories := repositoryOAuth.NewOAuthRepositories(dbInstances)
+	userTokensRepositories := repositoryUserTokens.NewUserTokensRepositories(dbInstances)
+	rolePermissionsRepositories := repositoryRolePermissions.NewRolePermissionsRepositories(dbInstances)
 
 	// Usecases
 	systemUsecase := usecaseSystem.NewSystemUsecase(systemRepositories)
-	authenticationsUsecase := usecaseAuthentications.NewAuthenticationsUsecase(authenticationsRepositories, tokenManagerSecurity, passwordHashSecurity)
+	oauthUsecase := usecaseOAuth.NewOAuthUsecase(configs, clientsRegistry, usersRepositories, rolePermissionsRepositories, oauthRepositories, tokenManagerSecurity, passwordHashSecurity)
+	accountsUsecase := usecaseAccounts.NewAccountsUsecase(configs, clientsRegistry, mailer, usersRepositories, oauthRepositories, userTokensRepositories, rolePermissionsRepositories, passwordHashSecurity)
+	adminUsecase := usecaseAdmin.NewAdminUsecase(configs, accountsUsecase, usersRepositories, rolePermissionsRepositories, oauthRepositories)
+	authenticationsUsecase := usecaseAuthentications.NewAuthenticationsUsecase(tokenManagerSecurity, rolePermissionsRepositories)
 
 	// Handlers
-	systemHandler := system.NewSystemHandler(systemUsecase)
+	systemHandler := systemAPI.NewSystemHandler(systemUsecase)
+	oauthHandler := oauthAPI.NewOAuthHandler(configs, oauthUsecase)
+	accountsHandler := accountsAPI.NewAccountsHandler(accountsUsecase)
+	adminHandler := adminAPI.NewAdminHandler(adminUsecase)
+
 	// Readiness checks: add every dependency the service needs to serve traffic (e.g. "redis": mainRedis.Ping)
-	healthHandler := health.NewHealthHandler(configs, map[string]health.ReadinessCheck{
+	startupHandler := startupInterface.NewStartupHandler(configs, accountsUsecase)
+	healthHandler := healthAPI.NewHealthHandler(configs, map[string]healthAPI.ReadinessCheck{
 		"database": dbInstances.Ping,
 	})
 
+	// Startup tasks run before any route is served
+	startupHandler.Run(appCtx)
+
 	// Middlewares & Misc
-	authMiddleware := authMiddleware.NewAuthMiddlewareHandler(authenticationsUsecase)
 	slogLoggerMiddleware := loggerMiddleware.NewSlogLoggerMiddleware(configs)
+	authMw := authenticationsMiddleware.NewAuthenticationsMiddleware(authenticationsUsecase, authenticationsUsecase)
+	rateLimit := rateLimitMiddleware.NewRateLimitMiddleware(configs)
+
+	// CORS allows exactly the origins of the OAuth clients. No client origin means no browser origin is allowed
+	corsConfig := configs.Envs.Application.CORSConfig
+	allowedOrigins := clientsRegistry.AllowedOrigins()
+	corsConfig.AllowOriginFunc = func(origin string) (bool, error) {
+		return slices.Contains(allowedOrigins, origin), nil
+	}
 
 	// Routes
 	e := echo.New()
@@ -84,20 +131,24 @@ func run() int {
 	e.Use(requestContextMiddleware.NewRequestIDMiddleware())
 	e.Use(slogLoggerMiddleware)
 	e.Use(panicRecoveryMiddleware.NewPanicRecoveryMiddleware())
-	e.Use(echoMiddleware.CORSWithConfig(configs.Envs.Application.CORSConfig))
+	e.Use(echoMiddleware.CORSWithConfig(corsConfig))
 	e.Use(requestLimitMiddleware.NewBodyLimitMiddleware(configs))
 	e.Use(requestContextMiddleware.NewRequestTimeoutMiddleware(configs))
-	e.Use(authMiddleware.VerifyClient)
 
 	e.Validator = validator.NewCustomValidator()
 	e.HTTPErrorHandler = utils.HttpErrorHandler
 
-	// Health probes (/healthz, /readyz) — no X-Client-Id required
+	// Health probes (/healthz, /readyz)
 	healthHandler.RegisterRoutes(e)
 
 	// System Routes
 	systemRoutes := e.Group("/system")
 	systemHandler.RegisterRoutes(systemRoutes)
+
+	// OAuth (/oauth/*), accounts (/auth/*) and admin (/admin/*)
+	oauthHandler.RegisterRoutes(e.Group("/oauth", noStoreMiddleware.NewNoStoreMiddleware()), rateLimit)
+	accountsHandler.RegisterRoutes(e.Group("/auth"), rateLimit, authMw.Authenticate, authMw.RequireUser)
+	adminHandler.RegisterRoutes(e.Group("/admin", authMw.Authenticate), authMw.RequirePermission)
 
 	// Swagger
 	e.GET("/swagger/*", echoSwagger.WrapHandler)

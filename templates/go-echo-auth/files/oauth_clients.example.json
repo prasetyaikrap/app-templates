@@ -1,0 +1,35 @@
+[
+  {
+    "client_id": "web",
+    "name": "Web app",
+    "allowed_origins": ["https://app.example.com", "https://app.example.id", "http://localhost:3000", "http://localhost:5173"],
+    "verify_email_url": "https://app.example.com/verify-email",
+    "reset_password_url": "https://app.example.com/reset-password",
+    "refresh_token_ttl_minutes": 10080
+  },
+  {
+    "client_id": "ios",
+    "name": "iOS app",
+    "allowed_origins": [],
+    "verify_email_url": "myapp://verify-email",
+    "reset_password_url": "myapp://reset-password",
+    "refresh_token_ttl_minutes": 86400
+  },
+  {
+    "client_id": "admin",
+    "name": "Admin dashboard",
+    "allowed_origins": ["https://admin.example.com", "http://localhost:3000", "http://localhost:5173"],
+    "required_permission": "admin_dashboard_access",
+    "verify_email_url": "https://admin.example.com/verify-email",
+    "reset_password_url": "https://admin.example.com/reset-password",
+    "refresh_token_ttl_minutes": 720
+  },
+  {
+    "client_id": "billing-service",
+    "name": "Billing service",
+    "type": "confidential",
+    "client_secret_env": "BILLING_SERVICE_SECRET",
+    "grants": ["client_credentials"],
+    "allowed_scopes": ["users:read"]
+  }
+]

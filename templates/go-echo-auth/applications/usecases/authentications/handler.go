@@ -3,62 +3,27 @@ package authentications
 import (
 	"context"
 	"go-serviceboilerplate/commons/models"
-	repositoryAuthentications "go-serviceboilerplate/infrastructures/repositories/authentications"
+	repositoryRolePermissions "go-serviceboilerplate/infrastructures/repositories/role_permissions"
 	"go-serviceboilerplate/infrastructures/security"
 )
 
 type AuthenticationsUsecase struct {
-	AuthenticationsRepository *repositoryAuthentications.AuthenticationsRepositories
-	TokenManagerSecurity *security.TokenManagerSecurity
-	PasswordHashSecurity *security.PasswordHashSecurity
+	tokenManager *security.TokenManagerSecurity
+	rolesRepo    *repositoryRolePermissions.RolePermissionsRepositories
 }
 
-func NewAuthenticationsUsecase(authenticationsRepository *repositoryAuthentications.AuthenticationsRepositories,  tokenManagerSecurity *security.TokenManagerSecurity, passwordHashSecurity *security.PasswordHashSecurity) *AuthenticationsUsecase {
-	return &AuthenticationsUsecase{authenticationsRepository, tokenManagerSecurity, passwordHashSecurity}
+func NewAuthenticationsUsecase(tokenManager *security.TokenManagerSecurity, rolesRepo *repositoryRolePermissions.RolePermissionsRepositories) *AuthenticationsUsecase {
+	return &AuthenticationsUsecase{tokenManager, rolesRepo}
 }
 
-func (r *AuthenticationsUsecase) VerifyClient(ctx context.Context, clientID string) error {
-	clientIDerr := r.AuthenticationsRepository.VerifyClientID(ctx, clientID)
-	if(clientIDerr != nil) {
-		return clientIDerr
-	}
-
-	return nil
+// VerifyAccessToken checks an access token (signature, algorithm, typ, iss, aud and expiry) and returns its claims.
+// It returns models.ErrInvalidAccessToken, wrapped, when the token is not acceptable.
+func (u *AuthenticationsUsecase) VerifyAccessToken(token string) (*models.AccessTokenClaims, error) {
+	return u.tokenManager.VerifyAccessToken(token)
 }
 
-func (r *AuthenticationsUsecase) VerifySecretToken(ctx context.Context, secretToken string) error {
-	secretTokenErr := r.AuthenticationsRepository.VerifySecretToken(ctx, secretToken)
-	if(secretTokenErr != nil) {
-		return secretTokenErr
-	}
-
-	return nil
-}
-
-func (r *AuthenticationsUsecase) VerifyAccessToken(ctx context.Context, bearerToken string) (*models.AccessTokenClaims, error ){
-	authToken, authTokenErr := r.AuthenticationsRepository.VerifyAuthToken(ctx, bearerToken)
-	if(authTokenErr != nil) {
-		return nil, authTokenErr
-	}
-
-	userClaim, claimErr := r.TokenManagerSecurity.VerifyAccessToken(authToken, false)
-	if(claimErr != nil) {
-		return nil, claimErr
-	}
-
-	return userClaim, nil
-}
-
-func (r *AuthenticationsUsecase) VerifyRefreshToken(ctx context.Context, bearerToken string) (*models.RefreshTokenClaims, error ){
-	authToken, authTokenErr := r.AuthenticationsRepository.VerifyAuthToken(ctx, bearerToken)
-	if(authTokenErr != nil) {
-		return nil, authTokenErr
-	}
-
-	userClaim, claimErr := r.TokenManagerSecurity.VerifyRefreshToken(authToken, false)
-	if(claimErr != nil) {
-		return nil, claimErr
-	}
-
-	return userClaim, nil
+// GetUserAccess returns the permissions of the user, read from the database so that role changes and suspensions
+// apply at once, and whether the user is suspended. It returns models.ErrUserNotFound when the user does not exist.
+func (u *AuthenticationsUsecase) GetUserAccess(ctx context.Context, userID string) (*models.UserAccess, error) {
+	return u.rolesRepo.GetUserAccess(ctx, userID)
 }

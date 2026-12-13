@@ -1,6 +1,7 @@
 package configurations
 
 import (
+	"fmt"
 	"go-serviceboilerplate/commons/models"
 	"log"
 	"net/http"
@@ -26,12 +27,6 @@ func GetENVConfig() *models.ENVConfig {
 		Application: models.ApplicationConfig{
 			Port: GetEnv("PORT", true, ""),
 			ClientID: GetEnv("CLIENT_ID", true, ""),
-			AllowedCleintIDs: GetAllowedClientIDs(),
-			SecretToken: GetEnv("SERVICE_TOKEN", false, ""),
-			JWTAccessSecret: GetEnv("JWT_ACCESS_SECRET", false, ""),
-			JWTRefreshSecret: GetEnv("JWT_REFRESH_SECRET", false, ""),
-			AccessTokenExpiration: time.Duration(GetEnvInt("ACCESS_TOKEN_EXPIRATION", false, 30)) * time.Minute,
-			RefreshTokenExpiration: time.Duration(GetEnvInt("REFRESH_TOKEN_EXPIRATION", false, 60 * 24 * 7)) * time.Minute,
 			RequestTimeout: time.Duration(GetEnvInt("REQUEST_TIMEOUT", false, 30)) * time.Second,
 			ShutdownTimeout: time.Duration(GetEnvInt("SHUTDOWN_TIMEOUT", false, 10)) * time.Second,
 			ServerReadHeaderTimeout: time.Duration(GetEnvInt("SERVER_READ_HEADER_TIMEOUT", false, 10)) * time.Second,
@@ -40,12 +35,37 @@ func GetENVConfig() *models.ENVConfig {
 			ServerIdleTimeout: time.Duration(GetEnvInt("SERVER_IDLE_TIMEOUT", false, 0)) * time.Second,
 			RequestBodyLimit: GetEnv("REQUEST_BODY_LIMIT", false, "10M"),
 			CORSConfig: middleware.CORSConfig{
-				AllowOrigins:     GetAllowedOrigins(),
-				AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete},
-				AllowHeaders:     []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAuthorization, models.XClientIdHeader, models.XClientVersionHeader, models.XServiceTokenHeader, models.XUserIdHeader, models.XRenewTokenHeader, echo.HeaderXRequestID},
+				AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete},
+				AllowHeaders:     []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAuthorization, models.XClientVersionHeader, echo.HeaderXRequestID},
 				ExposeHeaders:    []string{echo.HeaderXRequestID},
-				AllowCredentials: true,
+				AllowCredentials: false,
 			  },
+		},
+		Auth: models.AuthConfig{
+			JWTSecret: GetEnv("JWT_SECRET", true, ""),
+			Issuer: GetEnv("AUTH_ISSUER", true, ""),
+			Audience: GetEnv("AUTH_AUDIENCE", true, ""),
+			AccessTokenTTL: time.Duration(GetEnvInt("ACCESS_TOKEN_TTL", false, 10)) * time.Minute,
+			BcryptCost: GetEnvInt("BCRYPT_COST", false, 12),
+			ClientsFile: GetEnv("OAUTH_CLIENTS_FILE", false, "files/oauth_clients.json"),
+			Superadmin: models.SuperadminConfig{
+				Email: strings.ToLower(strings.TrimSpace(GetEnv("SUPERADMIN_EMAIL", false, ""))),
+				Password: GetEnv("SUPERADMIN_PASSWORD", false, ""),
+				Name: GetEnv("SUPERADMIN_NAME", false, "Super Admin"),
+			},
+		},
+		Mailer: models.MailerConfig{
+			Driver: GetEnv("MAILER", false, "none"),
+			SMTPHost: GetEnv("SMTP_HOST", false, ""),
+			SMTPPort: GetEnvInt("SMTP_PORT", false, 587),
+			SMTPUsername: GetEnv("SMTP_USERNAME", false, ""),
+			SMTPPassword: GetEnv("SMTP_PASSWORD", false, ""),
+			SMTPTLS: GetEnv("SMTP_TLS", false, "true") != "false",
+			From: GetEnv("MAIL_FROM", false, ""),
+		},
+		RateLimit: models.RateLimitConfig{
+			PerMinute: GetEnvInt("AUTH_RATE_LIMIT_PER_MINUTE", false, 10),
+			Burst: GetEnvInt("AUTH_RATE_LIMIT_BURST", false, 5),
 		},
 		MainDB: GetPostgresEnvConfig("main", "DB_"),
 		MainMongo: GetMongoEnvConfig("main", "MONGO_"),
@@ -55,7 +75,46 @@ func GetENVConfig() *models.ENVConfig {
 		MainLocalStorage: GetLocalStorageEnvConfig("main", "LOCAL_STORAGE_"),
 	}
 
+	if err := ValidateAuthConfig(envConfig.Auth, envConfig.Mailer); err != nil {
+		log.Fatalf("Invalid auth configuration: %v", err)
+	}
+
 	return &envConfig
+}
+
+// ValidateAuthConfig checks the auth and mailer settings that cannot be given a safe default.
+// Messages name the variable and never include secret values
+func ValidateAuthConfig(auth models.AuthConfig, mailer models.MailerConfig) error {
+	if len(auth.JWTSecret) < minJWTSecretBytes {
+		return fmt.Errorf("JWT_SECRET must be at least %d bytes (got %d)", minJWTSecretBytes, len(auth.JWTSecret))
+	}
+	if auth.Issuer == "" {
+		return models.ErrAuthIssuerEmpty
+	}
+	if auth.Audience == "" {
+		return models.ErrAuthAudienceEmpty
+	}
+	if auth.AccessTokenTTL <= 0 {
+		return models.ErrAccessTokenTTLZero
+	}
+	if auth.BcryptCost < 10 || auth.BcryptCost > 31 {
+		return fmt.Errorf("BCRYPT_COST must be between 10 and 31 (got %d)", auth.BcryptCost)
+	}
+
+	switch mailer.Driver {
+	case "none", "log":
+	case "smtp":
+		if mailer.SMTPHost == "" {
+			return models.ErrSMTPHostRequired
+		}
+		if mailer.From == "" {
+			return models.ErrMailFromRequired
+		}
+	default:
+		return fmt.Errorf("MAILER must be one of none, log, smtp (got %q)", mailer.Driver)
+	}
+
+	return nil
 }
 
 // GetPostgresEnvConfig loads a Postgres config from env vars sharing the same prefix,
@@ -200,36 +259,4 @@ func GetEnvInt(key string, required bool, defaultValue int) int {
 	}
 
 	return intValue
-}
-
-func GetAllowedOrigins() []string {
-	allowedOrigins := strings.Split(GetEnv("ALLOWED_ORIGINS", false, "*"), ",")
-	var cleaned []string
-	for _, s := range allowedOrigins {
-		if s != "" {
-			cleaned = append(cleaned, s)
-		}
-	}
-
-	if(len(cleaned) <= 0) {
-		cleaned = append(cleaned, "*")
-	}
-
-	return cleaned
-}
-
-func GetAllowedClientIDs() []string {
-	allowedClientIDs := strings.Split(GetEnv("ALLOWED_CLIENT_IDS", false, "*"), ",")
-	var cleaned []string
-	for _, s := range allowedClientIDs {
-		if s != "" {
-			cleaned = append(cleaned, s)
-		}
-	}
-
-	if(len(cleaned) <= 0) {
-		cleaned = append(cleaned, "*")
-	}
-
-	return cleaned
 }
