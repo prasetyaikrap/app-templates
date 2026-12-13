@@ -10,8 +10,8 @@ import (
 	"go-serviceboilerplate/infrastructures/configurations"
 	"go-serviceboilerplate/infrastructures/databases"
 	repositorySystem "go-serviceboilerplate/infrastructures/repositories/system"
-	"go-serviceboilerplate/interfaces/http/api/health"
-	"go-serviceboilerplate/interfaces/http/api/system"
+	healthAPI "go-serviceboilerplate/interfaces/http/api/health"
+	systemAPI "go-serviceboilerplate/interfaces/http/api/system"
 	loggerMiddleware "go-serviceboilerplate/interfaces/http/middlewares/logger"
 	panicRecoveryMiddleware "go-serviceboilerplate/interfaces/http/middlewares/panic_recovery"
 	requestContextMiddleware "go-serviceboilerplate/interfaces/http/middlewares/request_context"
@@ -55,9 +55,9 @@ func run() int {
 	systemUsecase := usecaseSystem.NewSystemUsecase(systemRepositories)
 
 	// Handlers
-	systemHandler := system.NewSystemHandler(systemUsecase)
+	systemHandler := systemAPI.NewSystemHandler(systemUsecase)
 	// Readiness checks: add every dependency the service needs to serve traffic (e.g. "redis": mainRedis.Ping)
-	healthHandler := health.NewHealthHandler(configs, map[string]health.ReadinessCheck{
+	healthHandler := healthAPI.NewHealthHandler(configs, map[string]healthAPI.ReadinessCheck{
 		"database": dbInstances.Ping,
 	})
 

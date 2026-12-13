@@ -95,9 +95,10 @@ interfaces → applications → infrastructures → commons
 
 ## General Conventions
 
-- **Constants and shared vars live in `commons/models/constant.go`**, not inside infrastructure or handler packages. This includes shared sentinel errors such as `models.ErrCacheMiss`.
+- **Constants live in `commons/models/` when shared, in the module's `constant.go` when only one module uses them, never in `handler.go`, `helper.go` or `route.go`. Error values with a fixed message always live in `commons/models/`** (shared sentinel errors such as `models.ErrCacheMiss` go in `constant.go`). See "Module Structure and Naming" below for the full rule and the check command. Compiled templates, `embed.FS` and compile-time interface checks (`var _ I = (*T)(nil)`) are not constants and may stay where they are used.
+- **Database table structs (GORM models) live in `commons/models/databases.go`**, each with its `TableName()` method, not in the domain model files. Request/response structs, errors and shared constants stay in the feature files (`<domain>.go`).
 - **Tunable values come from env vars, not constants.** Timeouts, TTLs, pool sizes, expirations and the like are fields on a `*Config` struct in `commons/models/configs.go`, loaded in `infrastructures/configurations/env.go` with a default. `GetEnvInt` returns the default only when the variable is missing or empty — an explicit `0` is kept as `0` and negative values stop startup — so a zero value must have a defined, safe meaning (library default, "disabled" or "no limit") documented on the field.
-- **Every config field has a comment** stating what it does and its env var (with unit and default). Keep this up to date when adding fields.
+- **A config field may have an inline (trailing) comment** that says only what the field is for. Do not put the env var name, unit, default or validation rules in it; those are documented in `.env_example` and the Environment Variables Reference below.
 - **Logging uses slog key/value pairs**: `configs.Logger.Info("Message", "key", value)`. Never pass printf-style format strings or a bare `err` — use `"error", err`.
 - **Infrastructure constructors fail fast**: on a bad config or failed connection, call `configs.Logger.Fatal(...)` at startup instead of returning a broken client.
 - **Pass `ctx context.Context` as the first parameter** of every use case, repository and I/O method — see "Context" below.
@@ -105,6 +106,47 @@ interfaces → applications → infrastructures → commons
 - **Unexpected errors never reach the client.** `utils.ErrorResponse` returns non-`*utils.Exceptions` errors as a generic `500 Internal Server Error` with an error `id`, and logs the real error with the same `error_id` and the `request_id`. Return `utils.New…Error` for anything the client should see.
 - **Compare secrets in constant time** (`crypto/subtle`), never with `==`.
 - **Wrap returned errors with context** using `fmt.Errorf("<component> <operation> %q: %w", key, err)` so callers can still use `errors.Is`/`errors.As`.
+
+---
+
+## Module Structure and Naming
+
+Every module (one folder under `applications/usecases/`, `infrastructures/repositories/`, `interfaces/http/api/` or `interfaces/http/middlewares/`) has the same file layout, so a reader always knows where to look.
+
+| File | Holds |
+|---|---|
+| `handler.go` | The module struct (and the interfaces it depends on), its `New...` constructor and **every function or method called from outside the module**: the use case operations the interfaces layer calls the repository methods the use cases call, the middlewares `main.go` applies, and any method another module of the same layer calls. Nothing else |
+| `helper.go` | Every function, method and type that is only used **inside the module**: mappers, validators, error builders, the internal steps of an entry point. Exported or not, if no other module calls it, it lives here |
+| `constant.go` | Constants and vars that only this module uses |
+| `route.go` | Interface modules only: `RegisterRoutes` |
+| `*_test.go` | Tests next to the code. A test of a helper is an internal test (`helper_test.go`, `package <module>`) |
+
+Rules:
+- **Decide by who calls it.** Called from outside the module: `handler.go`. Used only inside the module: `helper.go`, even when it is exported. Do not export a function just so a test can call it; write an internal test instead. Do not split `handler.go` into `roles.go`, `users.go`, `superadmin.go`: every entry point of the module stays in `handler.go`. A reviewer should be able to read `handler.go` as the list of what the module offers.
+- **No constant in `handler.go`, `helper.go` or `route.go`.** A constant used by several modules goes to `commons/models/` (the feature file, or `constant.go` when it is shared by several features). A constant used by one module goes to that module's `constant.go`. Do not put it in `commons/models/` "just in case".
+- **Error values always live in `commons/models/`** (`models.ErrXxx`, in the file of their feature), even when only one module uses them, because handlers map them to HTTP status codes. Use `fmt.Errorf("%w: ...", models.ErrXxx, ...)` when the message needs runtime details.
+- These rules apply to repositories, use cases and interfaces (handlers, middlewares, startup). The generic infrastructure clients (`postgres`, `mongodb`, `redis`, `stomp`, `s3`, `localstorage`) keep their own layout.
+- Check before finishing:
+  - `grep -nE "^(func [a-z]|func \([a-z]+ \*?[A-Za-z]+\) [a-z]|const |var )" <module>/handler.go` prints nothing (only `var _ I = (*T)(nil)` checks are allowed), and `ls <module>` shows no file named after a resource.
+  - Every exported function of `<module>/helper.go` is unused outside the module: `grep -rn "\.<Name>(" . --include='*.go'` finds no caller in another folder (tests aside).
+  - `grep -rnE "errors\.New\(" applications interfaces infrastructures --include='*.go' | grep -v _test.go` prints nothing.
+
+**Naming** (one name per feature, in every layer it appears in):
+
+| Thing | Convention | Example |
+|---|---|---|
+| Feature name | `snake_case`, plural for entities, the same in every layer | `orders`, `order_items` |
+| Folder and package | the feature name | `applications/usecases/system` → `package system` |
+| Repository | named after the data entity: `<Entity>Repositories`, `New<Entity>Repositories` | `OrdersRepositories` |
+| Use case | named after the feature: `<Feature>Usecase`, `New<Feature>Usecase` | `SystemUsecase` |
+| HTTP handler | `<Feature>Handler`, `New<Feature>Handler` | `SystemHandler` |
+| Middleware | one function per middleware, `New<Name>Middleware`; a family of related middlewares is a struct `<Feature>Middleware` | `NewBodyLimitMiddleware` |
+| Models file | `commons/models/<feature>.go` holds that feature's requests, responses, errors and constants; table structs are in `databases.go` | `orders.go`, `customers.go` |
+| Import alias (in `main.go` and tests) | layer prefix or suffix + feature | `usecaseSystem`, `repositorySystem`, `systemAPI`, `healthAPI` |
+
+Features today: `system` and `health`. Add a new feature under one name in every layer.
+
+---
 
 ---
 
@@ -177,11 +219,11 @@ interfaces → applications → infrastructures → commons
 - Repositories receive `*databases.DatabaseInstance` (and `*configurations.Configs` when needed).
 - Repositories do NOT contain business logic — only data access (DB, cache, storage).
 - Return custom errors from `utils/exceptions.go` on failure.
-- One folder per domain: `infrastructures/repositories/<domain>/handler.go`, `package <domain>` (e.g. `repositories/system/handler.go`). Split a large domain into more files in the same folder (`queries.go`, `cache.go`, ...) instead of growing `handler.go`; add tests next to them.
+- One folder per domain: `infrastructures/repositories/<domain>/handler.go`, `package <domain>` (e.g. `repositories/system/handler.go`). Methods called by use cases stay in `handler.go`; query builders and other internal code go to `helper.go` (see "Module Structure and Naming"); add tests next to them.
 - Import with a layer alias so the three `<domain>` packages (repository, use case, HTTP) never clash: `repositorySystem "go-serviceboilerplate/infrastructures/repositories/system"`.
 
 ### `applications/usecases/`
-- One folder per domain: `applications/usecases/<domain>/handler.go`, `package <domain>` (e.g. `usecases/system/handler.go`). Split a large domain into more files in the same folder; add tests next to them.
+- One folder per domain: `applications/usecases/<domain>/handler.go`, `package <domain>` (e.g. `usecases/system/handler.go`). Operations called by the interfaces layer (or by another use case) stay in `handler.go`; everything used only inside the use case goes to `helper.go`; add tests next to them.
 - Import with a layer alias: `usecaseSystem "go-serviceboilerplate/applications/usecases/system"`.
 - Struct holds repository dependencies injected via constructor.
 - All use case methods return `error` (using `utils/exceptions.go` types) or `(value, error)`.
@@ -258,11 +300,11 @@ The request ID comes from the incoming `X-Request-Id` header (or is generated), 
 
 ## Adding a New Domain (Step-by-Step)
 
-1. **Model** — add request/response structs and DB model to `commons/models/<domain>.go`
-2. **Repository** — create `infrastructures/repositories/<domain>/handler.go` (`package <domain>`), implement data access via `dbInstances.MainDB.WithContext(ctx)` (GORM); every method takes `ctx context.Context` first
+1. **Model** — add request/response structs and errors to `commons/models/<domain>.go`, and the GORM table struct to `commons/models/databases.go`
+2. **Repository** — create `infrastructures/repositories/<domain>/handler.go` (`package <domain>`; helpers in `helper.go`, module-only constants in `constant.go`), implement data access via `dbInstances.MainDB.WithContext(ctx)` (GORM); every method takes `ctx context.Context` first
 3. **Migration** — if the DB model needs auto-migration, pass it to `postgres.NewPostgresInstance(...)` in `infrastructures/databases/handler.go`
-4. **Use case** — create `applications/usecases/<domain>/handler.go` (`package <domain>`), inject repository, implement business logic
-5. **Handler** — create `interfaces/http/api/<domain>/handler.go` + `route.go`
+4. **Use case** — create `applications/usecases/<domain>/handler.go` (`package <domain>`; helpers in `helper.go`, module-only constants in `constant.go`), inject repository, implement business logic
+5. **Handler** — create `interfaces/http/api/<domain>/handler.go` + `route.go` (and `helper.go` / `constant.go` when needed)
 6. **Wire** — in `main.go`, instantiate repository → usecase → handler (import each with its layer alias, e.g. `repositoryOrders`, `usecaseOrders`), then call `handler.RegisterRoutes(group)`
 
 ---

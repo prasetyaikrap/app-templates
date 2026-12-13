@@ -605,6 +605,23 @@ volumes:
 
 If the container runs as a non-root user, make sure that user can write to the mounted directory. Add another directory with `GetLocalStorageEnvConfig("cache", "CACHE_STORAGE_")`.
 
+## Module Conventions
+
+Every module (a folder under `applications/usecases/`, `infrastructures/repositories/`, `interfaces/http/api/` or `interfaces/http/middlewares/`) uses the same files:
+
+| File | Holds |
+|---|---|
+| `handler.go` | The module struct, its `New...` constructor and every function called from outside the module (the entry points other layers or modules use) |
+| `helper.go` | Everything that is only used inside the module, exported or not |
+| `constant.go` | Constants and vars that only this module uses |
+| `route.go` | Interface modules only: `RegisterRoutes` |
+
+- No helper function and no constant in `handler.go`: a function called from outside the module stays in `handler.go`, one used only inside goes to `helper.go`. Do not split `handler.go` by resource. A constant shared by several modules goes to `commons/models/`; one used by a single module goes to that module's `constant.go`.
+- Errors with a fixed message always live in `commons/models/` (`models.ErrXxx`).
+- Naming: one feature name in every layer (`system`, `orders`, ...): `OrdersUsecase`, `OrdersHandler`, `commons/models/orders.go`. Repositories are named after the data (`OrdersRepositories`). Middlewares are `New<Name>Middleware`. Imports in `main.go` use a layer alias: `usecaseSystem`, `repositorySystem`, `systemAPI`, `healthAPI`.
+
+`instruction.md` has the full rules, the naming table and the commands that check them.
+
 ## Adding a New Domain
 
 1. Add models to `commons/models/`
