@@ -30,9 +30,9 @@ FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /app
 
 COPY --from=build /out/app /app/app
-# LLM prompt templates read at runtime
-COPY --from=build /src/files /app/files
 COPY --from=build --chown=nonroot:nonroot /out/storage /app/storage
+# LLM prompt templates read at runtime. Also the place to mount the OAuth clients file (files/oauth_clients.json)
+COPY --from=build /src/files /app/files
 
 USER nonroot:nonroot
 

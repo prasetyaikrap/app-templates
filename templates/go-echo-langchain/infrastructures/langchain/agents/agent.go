@@ -38,7 +38,7 @@ type Agent struct {
 	SystemPrompt string
 	// Tools the model may call. Several calls in one turn run in parallel
 	Tools []Tool
-	// MaxIterations limits the model calls of one run. 0 uses models.AgentDefaultMaxIterations
+	// MaxIterations limits the model calls of one run. 0 uses the default of 10
 	MaxIterations int
 	// CallOptions are extra langchaingo options for every model call, e.g. llms.WithMaxTokens
 	CallOptions []llms.CallOption
@@ -109,7 +109,7 @@ func (a *Agent) Run(ctx context.Context, input string, options ...RunOption) (*R
 
 	maxIterations := a.MaxIterations
 	if maxIterations <= 0 {
-		maxIterations = models.AgentDefaultMaxIterations
+		maxIterations = defaultMaxIterations
 	}
 
 	for range maxIterations {

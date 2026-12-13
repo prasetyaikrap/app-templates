@@ -2,6 +2,7 @@ package databases
 
 import (
 	"context"
+	"go-serviceboilerplate/commons/models"
 	"go-serviceboilerplate/infrastructures/configurations"
 	"go-serviceboilerplate/infrastructures/databases/postgres"
 
@@ -15,9 +16,23 @@ type DatabaseInstance struct {
 
 func NewDatabaseInstance(configs *configurations.Configs) *DatabaseInstance {
 	// Register the models to auto-migrate for each database here
-	mainDB := postgres.NewPostgresInstance(configs, configs.Envs.MainDB)
+	mainDB := postgres.NewPostgresInstance(configs, configs.Envs.MainDB, MainDBModels(), postgres.SeedRolePermissions)
 
 	return &DatabaseInstance{MainDB: mainDB}
+}
+
+// MainDBModels lists the models auto-migrated into the main database. Add a project's own models here
+func MainDBModels() []any {
+	return []any{
+		&models.User{},
+		&models.Permission{},
+		&models.Role{},
+		&models.RolePermission{},
+		&models.UserRole{},
+		&models.OAuthSession{},
+		&models.OAuthAuthorizationCode{},
+		&models.UserToken{},
+	}
 }
 
 // Ping checks every database connection. Used by the readiness probe

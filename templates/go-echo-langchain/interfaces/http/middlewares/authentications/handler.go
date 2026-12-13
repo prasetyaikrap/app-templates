@@ -1,91 +1,121 @@
 package authentications
 
 import (
-	"slices"
-
-	usecaseAuthentications "go-serviceboilerplate/applications/usecases/authentications"
+	"context"
+	"fmt"
 	"go-serviceboilerplate/commons/models"
 	"go-serviceboilerplate/commons/utils"
+	"slices"
+	"strings"
 
 	"github.com/labstack/echo/v4"
 )
 
-type AuthMiddlewareHandler struct {
-	AuthenticationUsecase		*usecaseAuthentications.AuthenticationsUsecase
+type TokenVerifier interface {
+	VerifyAccessToken(token string) (*models.AccessTokenClaims, error)
 }
 
-func NewAuthMiddlewareHandler(authenticationsUsecase *usecaseAuthentications.AuthenticationsUsecase) *AuthMiddlewareHandler {
-	return &AuthMiddlewareHandler{authenticationsUsecase}
+type AccessLoader interface {
+	GetUserAccess(ctx context.Context, userID string) (*models.UserAccess, error)
 }
 
-func (m *AuthMiddlewareHandler) VerifyClient(next echo.HandlerFunc) echo.HandlerFunc {
+type AuthenticationsMiddleware struct {
+	verifier TokenVerifier
+	access   AccessLoader
+}
+
+func NewAuthenticationsMiddleware(verifier TokenVerifier, access AccessLoader) *AuthenticationsMiddleware {
+	return &AuthenticationsMiddleware{verifier, access}
+}
+
+// Authenticate requires a valid Bearer access token (the scheme is case-insensitive) and stores its claims in the
+// request ctx (utils.AccessTokenClaimsFromContext). Both user and service tokens pass. A missing header gives 401
+// with a bare Bearer challenge, an invalid or expired token gives 401 with error="invalid_token".
+func (m *AuthenticationsMiddleware) Authenticate(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
-		if slices.Contains(models.ClientVerificationSkipPaths, c.Path()) {
-			return next(c)
+		header := c.Request().Header.Get(echo.HeaderAuthorization)
+		token, ok := bearerToken(header)
+		if !ok {
+			return unauthorized(c, "", models.ErrAuthenticationRequired)
 		}
 
-		ctx := c.Request().Context()
-		clientID := c.Request().Header.Get(models.XClientIdHeader)
+		claims, err := m.verifier.VerifyAccessToken(token)
+		if err != nil {
+			return unauthorized(c, "invalid_token", models.ErrAccessTokenRejected)
+		}
 
-		err := m.AuthenticationUsecase.VerifyClient(ctx, clientID)
-		if(err != nil) {
-			return utils.ErrorResponse(c, err)
+		utils.SetRequestContext(c, utils.WithAccessTokenClaims(c.Request().Context(), claims))
+
+		return next(c)
+	}
+}
+
+// OptionalAuthentication stores the claims of a valid Bearer token when there is one and never rejects the request.
+func (m *AuthenticationsMiddleware) OptionalAuthentication(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		if token, ok := bearerToken(c.Request().Header.Get(echo.HeaderAuthorization)); ok {
+			if claims, err := m.verifier.VerifyAccessToken(token); err == nil {
+				utils.SetRequestContext(c, utils.WithAccessTokenClaims(c.Request().Context(), claims))
+			}
 		}
 
 		return next(c)
 	}
 }
 
-// VerifyAuthentication stores the verified claims in both echo.Context (c.Get(models.ContextUserClaim)) for handlers,
-// and the request context (utils.AccessTokenClaimsFromContext / utils.RefreshTokenClaimsFromContext) for use cases and repositories
-func (m *AuthMiddlewareHandler) VerifyAuthentication(next echo.HandlerFunc) echo.HandlerFunc {
+// RequireUser answers 403 when the token belongs to a service (client_credentials) instead of a user. Use it after
+// Authenticate on user routes.
+func (m *AuthenticationsMiddleware) RequireUser(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
-		ctx := c.Request().Context()
-		bearerToken := c.Request().Header.Get(models.AuthorizationHeader)
-		isRenewToken := c.Request().Header.Get(models.XRenewTokenHeader) == "true"
+		if _, err := userClaims(c); err != nil {
+			return err
+		}
 
-		if isRenewToken {
-			refreshTokenClaims, err := m.AuthenticationUsecase.VerifyRefreshToken(ctx, bearerToken)
-			if(err != nil) {
-				return utils.ErrorResponse(c, err)
+		return next(c)
+	}
+}
+
+// RequireScope answers 403 insufficient_scope unless the token carries the scope. For service-to-service routes.
+func (m *AuthenticationsMiddleware) RequireScope(scope string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			claims, ok := utils.AccessTokenClaimsFromContext(c.Request().Context())
+			if !ok {
+				return unauthorized(c, "", models.ErrAuthenticationRequired)
+			}
+			if !slices.Contains(strings.Fields(claims.Scope), scope) {
+				c.Response().Header().Set(echo.HeaderWWWAuthenticate, fmt.Sprintf(`Bearer error="insufficient_scope", scope="%s"`, scope))
+
+				return forbidden(models.ErrScopeMissing)
 			}
 
-			c.Set(models.ContextUserClaim, refreshTokenClaims)
-			utils.SetRequestContext(c, utils.WithRefreshTokenClaims(ctx, refreshTokenClaims))
 			return next(c)
 		}
+	}
+}
 
-		accessTokenClaims, err := m.AuthenticationUsecase.VerifyAccessToken(ctx, bearerToken)
-		if(err != nil) {
-			return utils.ErrorResponse(c, err)
+// RequireVerifiedEmail answers 403 unless the user's email was verified when the token was issued. Apps apply it to
+// the routes that need a verified email.
+func (m *AuthenticationsMiddleware) RequireVerifiedEmail(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		claims, err := userClaims(c)
+		if err != nil {
+			return err
 		}
-
-		c.Set(models.ContextUserClaim, accessTokenClaims)
-		utils.SetRequestContext(c, utils.WithAccessTokenClaims(ctx, accessTokenClaims))
+		if claims.EmailVerified == nil || !*claims.EmailVerified {
+			return forbidden(models.ErrEmailNotVerified)
+		}
 
 		return next(c)
 	}
 }
 
-func (m *AuthMiddlewareHandler) VerifyAuthenticationWithServiceToken(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
-		ctx := c.Request().Context()
-		serviceToken := c.Request().Header.Get(models.XServiceTokenHeader)
-		bearerToken := c.Request().Header.Get(models.AuthorizationHeader)
+// RequirePermission requires the user to hold every one of the permissions. See requirePermissions.
+func (m *AuthenticationsMiddleware) RequirePermission(permissions ...string) echo.MiddlewareFunc {
+	return m.requirePermissions(func(set models.PermissionSet) bool { return set.HasAll(permissions...) })
+}
 
-		err := m.AuthenticationUsecase.VerifySecretToken(ctx, serviceToken)
-		if(err != nil) {
-			return utils.ErrorResponse(c, err)
-		}
-
-		accessTokenClaims, err := m.AuthenticationUsecase.VerifyAccessToken(ctx, bearerToken)
-		if(err != nil) {
-			return utils.ErrorResponse(c, err)
-		}
-
-		c.Set(models.ContextUserClaim, accessTokenClaims)
-		utils.SetRequestContext(c, utils.WithAccessTokenClaims(ctx, accessTokenClaims))
-
-		return next(c)
-	}
+// RequireAnyPermission requires the user to hold at least one of the permissions. See requirePermissions.
+func (m *AuthenticationsMiddleware) RequireAnyPermission(permissions ...string) echo.MiddlewareFunc {
+	return m.requirePermissions(func(set models.PermissionSet) bool { return set.HasAny(permissions...) })
 }

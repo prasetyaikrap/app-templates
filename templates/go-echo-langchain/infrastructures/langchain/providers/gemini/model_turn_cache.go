@@ -12,7 +12,7 @@ import (
 // langchaingo messages have no place for thought signatures, so an agent's next request would send the tool calls
 // without them, and Gemini 3 rejects that with a 400. The adapter restores the original turn (parts and signatures,
 // in order) from here. Entries are per process: a loop that continues on another instance falls back to the turn
-// rebuilt from langchaingo's message, with models.GeminiSkipThoughtSignature.
+// rebuilt from langchaingo's message, with geminiSkipThoughtSignature.
 type modelTurnCache struct {
 	mu      sync.Mutex
 	maxSize int

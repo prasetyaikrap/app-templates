@@ -5,8 +5,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"go-serviceboilerplate/commons/models"
 	"io"
 	"net/http"
 	"strings"
@@ -279,7 +279,7 @@ func convertMessages(messages []llms.MessageContent) ([]chatMessage, error) {
 	}
 
 	if len(converted) == 0 {
-		return nil, errors.New("ollama: no message to send")
+		return nil, fmt.Errorf("ollama: %w", models.ErrLLMNoMessage)
 	}
 	return converted, nil
 }

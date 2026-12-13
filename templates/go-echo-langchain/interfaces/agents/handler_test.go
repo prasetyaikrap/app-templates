@@ -1,4 +1,4 @@
-package agent_tools
+package agents
 
 import (
 	"context"

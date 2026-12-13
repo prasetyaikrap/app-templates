@@ -3,7 +3,6 @@ package gemini
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -262,7 +261,7 @@ func (m *Model) convertMessages(messages []llms.MessageContent) ([]*genai.Conten
 	}
 
 	if len(contents) == 0 {
-		return nil, nil, errors.New("gemini: no message to send")
+		return nil, nil, fmt.Errorf("gemini: %w", models.ErrLLMNoMessage)
 	}
 	return contents, systemInstruction, nil
 }
@@ -300,7 +299,7 @@ func (m *Model) convertModelTurn(parts []llms.ContentPart) *genai.Content {
 
 			functionCall := &genai.Part{FunctionCall: &genai.FunctionCall{Name: p.FunctionCall.Name, Args: args}}
 			if !signed {
-				functionCall.ThoughtSignature = []byte(models.GeminiSkipThoughtSignature)
+				functionCall.ThoughtSignature = []byte(geminiSkipThoughtSignature)
 				signed = true
 			}
 			content.Parts = append(content.Parts, functionCall)

@@ -1,24 +1,24 @@
-package agent_tools
+package agents
 
 import (
 	usecaseSystem "go-serviceboilerplate/applications/usecases/system"
 	"go-serviceboilerplate/infrastructures/langchain/agents"
-	system_agent "go-serviceboilerplate/interfaces/agents/system"
+	systemAgents "go-serviceboilerplate/interfaces/agents/system"
 )
 
 // AgentTools gathers the agent tools of every domain, with their use cases injected once at startup in main.go —
 // the agent counterpart of registering HTTP routes. Give each agent only the tools its job needs, e.g.
 //
-//	agentTools := agent_tools.NewAgentTools(systemUsecase)
+//	agentTools := agents.NewAgentTools(systemUsecase)
 //	supportAgent := &agents.Agent{Name: "support", LLM: mainLLM, Tools: agentTools.System.RegisterTools()}
 type AgentTools struct {
-	System *system_agent.SystemAgentTools
+	System *systemAgents.SystemAgentTools
 }
 
 // NewAgentTools takes the use cases the tools call. Add a parameter and a field per new domain
 func NewAgentTools(systemUsecase *usecaseSystem.SystemUsecase) *AgentTools {
 	return &AgentTools{
-		System: system_agent.NewSystemAgentTools(systemUsecase),
+		System: systemAgents.NewSystemAgentTools(systemUsecase),
 	}
 }
 

@@ -1,6 +1,6 @@
-# Go Echo Boilerplate
+# Go Echo Auth Boilerplate
 
-A production-ready starter template for building backend REST API services using **Go** and **Echo** framework, following Clean Architecture principles.
+A production-ready starter template for building backend REST API services using **Go** and **Echo** framework, following Clean Architecture principles. It ships a standards-shaped **OAuth2** module: authorization code + PKCE, rotating refresh tokens, `client_credentials` for services, role-based access control, user accounts with email verification and password reset, and an admin API.
 
 ## Tech Stack
 
@@ -14,7 +14,7 @@ A production-ready starter template for building backend REST API services using
 | Message Broker | STOMP (ActiveMQ, RabbitMQ, Artemis) via [go-stomp v3](https://github.com/go-stomp/stomp) |
 | Object Storage | Any S3-compatible storage (AWS S3, Cloudflare R2, MinIO) via [aws-sdk-go-v2](https://github.com/aws/aws-sdk-go-v2) |
 | LLM | [LangChainGo](https://github.com/tmc/langchaingo) `llms.Model` — OpenAI (langchaingo's client), Claude (official [Anthropic Go SDK](https://github.com/anthropics/anthropic-sdk-go)), Gemini (official [Gen AI Go SDK](https://github.com/googleapis/go-genai)) and Ollama (its `/api/chat` HTTP API), all with native tool calling |
-| JWT | [golang-jwt/jwt v5](https://github.com/golang-jwt/jwt) |
+| Access tokens | [golang-jwt/jwt v5](https://github.com/golang-jwt/jwt) (HS256, `at+jwt`) and bcrypt |
 | Validation | [go-playground/validator v10](https://github.com/go-playground/validator) |
 | Logging | `log/slog` (JSON) |
 | API Docs | [Swaggo](https://github.com/swaggo/swag) |
@@ -32,16 +32,26 @@ A production-ready starter template for building backend REST API services using
 │
 ├── applications/
 │   └── usecases/                    # Business logic layer (use cases)
-│       ├── authentications/handler.go  # Auth use cases (verify client, token)
+│       ├── authentications/         # Verify access tokens and load a user's permissions (for the middlewares)
+│       ├── oauth/                   # Authorize, token (code, refresh, client_credentials), revoke
+│       ├── accounts/                # Register, verify email, password reset, /auth/me, break-glass superadmin sync
+│       ├── admin/                   # Users and roles administration
 │       └── system/handler.go        # System info use case
 │
 ├── commons/
 │   ├── models/                      # Shared data models and types
-│   │   ├── authentications.go       # JWT claims, auth request/response models
-│   │   ├── configs.go               # All config structs (app, Postgres, Redis, STOMP, S3, LLM)
+│   │   ├── databases.go             # GORM table structs
+│   │   ├── oauth.go                 # Clients, token claims, OAuth requests and errors
+│   │   ├── accounts.go              # Account requests/responses, user errors, password policy
+│   │   ├── admin.go                 # Admin users and roles requests/responses and errors
+│   │   ├── role_permissions.go      # PermissionDefinition, PermissionSet, UserAccess, role errors
+│   │   ├── mailer.go                # Email message and template data
+│   │   ├── configs.go               # All config structs (app, Postgres, Mongo, Redis, STOMP, S3, local storage, LLM)
 │   │   ├── constant.go              # Global constants and shared errors
 │   │   ├── message_broker.go        # BrokerMessage and BrokerMessageHandler (protocol-agnostic)
 │   │   └── queries.go               # Query/filter/sort models
+│   ├── constants/
+│   │   └── role_permissions.go      # Permission catalog and system roles (synced to the database on startup)
 │   └── utils/                       # Shared utility functions
 │       ├── agents.go                # LLM prompt file loading and templating
 │       ├── context.go               # context.Context helpers (request ID, token claims)
@@ -53,8 +63,11 @@ A production-ready starter template for building backend REST API services using
 │
 ├── docs/                            # Auto-generated Swagger docs (do not edit manually)
 ├── documentations/                  # Architecture guides (open the .html files in a browser)
+│
 ├── files/
-│   └── agents/prompts/              # LLM prompt templates
+│   ├── agents/prompts/              # LLM prompt templates
+│   ├── oauth_clients.example.json   # Template for the OAuth clients file (copy to oauth_clients.json)
+│   └── emails/                      # Embedded email templates (verify_email, reset_password)
 │
 ├── infrastructures/
 │   ├── configurations/              # App config loading (env vars, logger)
@@ -66,6 +79,12 @@ A production-ready starter template for building backend REST API services using
 │   │   ├── postgres/                # Generic PostgreSQL connection (GORM), reusable per database
 │   │   ├── mongodb/                 # Generic MongoDB connection with index setup, reusable per database
 │   │   └── redis/                   # Generic Redis connection with cache helpers, reusable per instance
+│   ├── oauth_clients/               # Loads and validates the OAuth clients file; CORS origins come from it
+│   ├── mailers/                     # Mailer interface with none, log and smtp drivers
+│   ├── langchain/
+│   │   ├── handler.go               # LLM initialization, selects provider from env
+│   │   ├── providers/               # ollama, gemini, openai, anthropic
+│   │   └── agents/                  # Agent (tool loop, multi-agent), Tool
 │   ├── message_broker/
 │   │   ├── handler.go               # MessageBroker interface + MessageBrokerInstance
 │   │   └── stomp/                   # STOMP client with auto-reconnect, reusable per connection
@@ -73,28 +92,35 @@ A production-ready starter template for building backend REST API services using
 │   │   ├── handler.go               # StorageInstance — aggregates storage clients
 │   │   ├── s3/                      # S3-compatible storage client (AWS S3, R2, MinIO), reusable per bucket
 │   │   └── localstorage/            # Local filesystem storage, reusable per directory
-│   ├── langchain/
-│   │   ├── handler.go               # LLM initialization, selects provider from env
-│   │   ├── providers/               # ollama, gemini, openai, anthropic
-│   │   └── agents/                  # Agent (tool loop, multi-agent), Tool
 │   ├── repositories/                # Data access layer, one folder per domain
-│   │   ├── authentications/handler.go  # Client ID / token verification against config
+│   │   ├── users/                   # Users
+│   │   ├── oauth/                   # Sessions (refresh rotation) and authorization codes
+│   │   ├── user_tokens/             # Email verification and password reset tokens (hashed)
+│   │   ├── role_permissions/        # Permissions, roles, user roles
 │   │   └── system/handler.go        # System info queries
 │   └── security/
-│       ├── password_hash.go         # bcrypt password hashing
-│       └── token_manager.go         # JWT access/refresh token sign & verify
+│       ├── password_hash.go         # bcrypt hashing and password policy
+│       ├── token_manager.go         # Access token sign and verify (at+jwt)
+│       ├── pkce.go                  # PKCE S256 verification
+│       └── random.go                # Random tokens and token hashing
 │
 └── interfaces/
     ├── agents/
     │   ├── handler.go               # AgentTools — gathers every domain's tools, use cases injected
     │   └── system/                  # Example domain: agent tools (RegisterTools) calling SystemUsecase
+    ├── startup/                     # Tasks run before serving (env superadmin sync)
     └── http/
         ├── api/
+        │   ├── oauth/               # /oauth/authorize, /oauth/token, /oauth/revoke
+        │   ├── accounts/            # /auth/*, including /auth/me/*
+        │   ├── admin/               # /admin/* users and roles
         │   └── system/              # Example domain: system info endpoint
         │       ├── handler.go       # HTTP handler methods
         │       └── route.go         # Route registration (RegisterRoutes)
         ├── middlewares/
-        │   ├── authentications/     # Client ID and JWT auth middlewares
+        │   ├── authentications/     # Bearer token, scope, verified email and permission middlewares
+        │   ├── no_store/            # Cache-Control: no-store for the OAuth responses
+        │   ├── rate_limit/          # Per-IP rate limit for the auth endpoints
         │   ├── logger/              # Request/response logging middleware
         │   └── request_context/     # Request ID and per-request timeout
         └── validator/               # Custom Echo request validator
@@ -104,7 +130,7 @@ A production-ready starter template for building backend REST API services using
 
 - Go **1.26** or later
 - PostgreSQL database — or Docker / Podman to run the bundled `docker-compose.yml`
-- Optional: MongoDB, Redis, a STOMP message broker, an S3-compatible bucket, a writable directory for local storage, and an LLM provider — only needed when you use those features
+- Optional: MongoDB, Redis, a STOMP message broker, an S3-compatible bucket, and a writable directory for local storage, and an LLM provider — only needed when you use those features
 
 ## Getting Started
 
@@ -145,16 +171,16 @@ Edit `.env` with your values. The minimum to start the server:
 ```env
 # Application
 PORT=3005
-CLIENT_ID=GO_BOILERPLATE           # This service's own client ID
-ALLOWED_CLIENT_IDS=*               # Comma-separated; use * to allow all
-ALLOWED_ORIGINS=http://localhost:3000
+CLIENT_ID=GO_BOILERPLATE           # This service's own name (e.g. MongoDB app name)
+
+# Auth (see "Authentication" below for everything else)
+JWT_SECRET=local-dev-secret-change-me-at-least-32-bytes   # openssl rand -base64 48
+OAUTH_CLIENTS_FILE=files/oauth_clients.json               # cp files/oauth_clients.example.json files/oauth_clients.json
+SUPERADMIN_EMAIL=superadmin@example.com
+SUPERADMIN_PASSWORD=change-me-please
+MAILER=log                         # none, log or smtp
 
 # Security
-SERVICE_TOKEN=your-secret-token
-JWT_ACCESS_SECRET=your-access-secret
-JWT_REFRESH_SECRET=your-refresh-secret
-ACCESS_TOKEN_EXPIRATION=15         # Minutes
-REFRESH_TOKEN_EXPIRATION=43200     # Minutes (30 days)
 REQUEST_TIMEOUT=30                 # Seconds; deadline for each request (0 disables)
 SHUTDOWN_TIMEOUT=10                # Seconds to wait for in-flight requests on shutdown
 SERVER_READ_HEADER_TIMEOUT=10      # Seconds to receive request headers (slowloris protection)
@@ -198,14 +224,17 @@ S3_SECRET_ACCESS_KEY=...
 S3_BUCKET_NAME=my-bucket
 S3_PUBLIC_HOST=https://cdn.example.com
 
+
 # LLM (leave LLM_PROVIDER empty to disable)
 LLM_PROVIDER=anthropic             # ollama | gemini | openai | anthropic
 LLM_MODEL=                         # empty: llama3.1 (ollama) / claude-opus-5-5 (anthropic)
 LLM_API_KEY=...                    # gemini, openai, anthropic
-LLM_EFFORT=high                    # anthropic: low | medium | high | xhigh | max
+
 ```
 
 `.env_example` lists every supported variable, and each field in `commons/models/configs.go` documents its env var, unit and default.
+
+Before the first start, create the OAuth clients file: `cp files/oauth_clients.example.json files/oauth_clients.json`. The server refuses to start without it.
 
 ### 5. Run the server
 
@@ -252,7 +281,99 @@ swag init
 |---|---|---|---|
 | GET | `/healthz` | Liveness probe — process is up, checks no dependencies | None |
 | GET | `/readyz` | Readiness probe — checks the database (and any registered dependency); `503` when one is down | None |
-| GET | `/system` | Service info | Client ID only |
+| GET | `/system` | Service info | None |
+| POST | `/oauth/authorize` | Log in; returns a 60 s authorization code | None (client from `client_id`) |
+| POST | `/oauth/token` | Exchange a code, rotate a refresh token, or `client_credentials` | Public client, or Basic for a confidential one |
+| POST | `/oauth/revoke` | Revoke a refresh token (RFC 7009) | None |
+| POST | `/auth/register` | Create an account (always the `member` role) | None |
+| POST | `/auth/verify-email` | Verify the email address with the emailed token | None |
+| POST | `/auth/verify-email/resend` | Send the verification email again | Bearer user token |
+| POST | `/auth/password/forgot`, `/auth/password/reset` | Password reset by email | None |
+| GET | `/auth/features` | Tells a frontend whether email flows are on | None |
+| GET | `/auth/me` | Current user, roles and permissions | Bearer user token |
+| PUT | `/auth/me/password` | Change password | Bearer user token |
+| DELETE | `/auth/me/sessions` | Log out everywhere | Bearer user token |
+| * | `/admin/users...`, `/admin/roles...`, `/admin/permissions` | Users and roles administration | Bearer + permission (see below) |
+
+## Authentication
+
+OAuth2 shaped like the standard, with one app-wide scope. Public clients (web, mobile) log in with the authorization code flow and PKCE; backend services use `client_credentials`. Errors on the OAuth endpoints are RFC 6749 bodies (`{"error": "invalid_grant", "error_description": "..."}`).
+
+### OAuth clients file
+
+`OAUTH_CLIENTS_FILE` (default `files/oauth_clients.json`, git-ignored) lists every client. Start from `files/oauth_clients.example.json`. The file holds no secrets: a confidential client names the env var that holds its secret (`client_secret_env`, at least 32 bytes). The server fails at startup on any mistake in the file.
+
+| Field | Meaning |
+|---|---|
+| `client_id`, `name` | Required, `client_id` is unique |
+| `type` | `public` (default) or `confidential` |
+| `grants` | Defaults: public `authorization_code` + `refresh_token`; confidential `client_credentials` |
+| `allowed_origins` | Browser origins (`scheme://host[:port]`). The CORS allow list is the union over all clients. Empty everywhere allows no browser at all |
+| `verify_email_url`, `reset_password_url` | Where the links in emails point (`?token=...` is appended); `https`, `http` or a mobile scheme |
+| `refresh_token_ttl_minutes` | Refresh token and session lifetime; default 10080 (7 days) |
+| `required_permission` | Logging in through this client needs the permission (for example `admin_dashboard_access` on the admin client) |
+| `allowed_scopes` | Confidential clients only: the scopes a service may request |
+
+To deploy it, bake the file into the image, mount it, or write it from a secret at start (it is excluded from the image by `.dockerignore`), and set `OAUTH_CLIENTS_FILE` to where it lands. Changing it needs a restart.
+
+### Log in (authorization code + PKCE)
+
+```bash
+VERIFIER=$(openssl rand -base64 48 | tr '+/' '-_' | tr -d '=\n')
+CHALLENGE=$(printf '%s' "$VERIFIER" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+
+curl -s localhost:3005/auth/register -H 'Content-Type: application/json' \
+  -d '{"email":"jane@example.com","password":"correct horse battery","full_name":"Jane","client_id":"web"}'
+
+CODE=$(curl -s localhost:3005/oauth/authorize -H 'Content-Type: application/json' \
+  -d "{\"client_id\":\"web\",\"email\":\"jane@example.com\",\"password\":\"correct horse battery\",\"code_challenge\":\"$CHALLENGE\",\"code_challenge_method\":\"S256\"}" | jq -r .authorization_code)
+
+curl -s localhost:3005/oauth/token -d grant_type=authorization_code -d client_id=web \
+  -d code="$CODE" -d code_verifier="$VERIFIER"
+```
+
+The response has `access_token`, `refresh_token`, `token_type`, `expires_in`. With `MAILER=log` the verification link is printed in the server log. Then:
+
+```bash
+curl -s localhost:3005/auth/me -H "Authorization: Bearer $ACCESS"
+
+curl -s localhost:3005/oauth/token -d grant_type=refresh_token -d client_id=web -d refresh_token="$REFRESH"
+
+curl -s localhost:3005/oauth/token -u billing-service:"$BILLING_SERVICE_SECRET" -d grant_type=client_credentials -d scope=users:read
+```
+
+- Access tokens are short-lived JWTs (`ACCESS_TOKEN_TTL`, default 10 min, header `typ: at+jwt`) carrying `sub`, `client_id`, `sid`, `scope`, `email_verified`. They carry **no roles or permissions**: those are read from the database on every request that needs them, so a role change or suspension applies at once.
+- Refresh tokens are opaque and stored hashed. Each refresh rotates the token; the previous one still works for 30 seconds (parallel tabs), and presenting it later revokes the whole session.
+- Authorization codes live 60 seconds, work once, and are bound to the PKCE challenge.
+- `client_credentials` returns an access token only, with scopes limited to the client's `allowed_scopes`. A service token never satisfies a user route, and a user token never satisfies a service scope.
+
+### Roles and permissions
+
+The permission catalog and the system roles live in code (`commons/constants/role_permissions.go`) and are synced to the database on every startup. System roles: `superadmin` and `admin` (every permission), `editor` (`admin_dashboard_access`), `member` (none, the default for new accounts). A user can hold several roles. Admins can create custom roles under `/admin/roles`, but only with permissions they hold themselves. Protect a route with `authMw.RequirePermission("permission_key")` (see `instruction.md`).
+
+| Route | Permission |
+|---|---|
+| `GET /admin/users`, `GET /admin/users/:id` | `user_management_access` |
+| `PATCH /admin/users/:id`, `POST /admin/users/:id/password-reset` | `user_management_modify` |
+| `PUT /admin/users/:id/roles` | `user_management_assign_role` |
+| `DELETE /admin/users/:id/sessions` | `user_management_revoke_sessions` |
+| `GET /admin/permissions`, `GET /admin/roles[/:id]` | `rbac_access` |
+| `POST`, `PATCH`, `DELETE /admin/roles` | `rbac_create`, `rbac_modify`, `rbac_delete` |
+
+The last active admin cannot be demoted or suspended while no active superadmin exists, so the app can never lock itself out.
+
+### Break-glass superadmin
+
+`SUPERADMIN_EMAIL`, `SUPERADMIN_PASSWORD` and `SUPERADMIN_NAME` define an account that is synced on every startup. It is managed only through the environment: the API cannot edit, suspend, re-role or reset it, it is never emailed, and every login is logged at WARN as `break-glass superadmin login`. Unset `SUPERADMIN_EMAIL` to disable it; an empty `SUPERADMIN_PASSWORD` keeps the stored password. If a regular user already has that email, startup fails instead of merging the two.
+
+### Email
+
+`MAILER=none` (the default) turns email off: registration still works, `/auth/features` says so, and an admin password reset returns the link instead of sending it. `log` writes the emails, with their links, to the server log (local development). `smtp` uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_TLS` and `MAIL_FROM` (port 465 uses implicit TLS, otherwise STARTTLS). Sending is asynchronous, and `forgot` answers `202` whether or not the email exists.
+
+### Rate limit
+
+`/oauth/authorize`, `/oauth/token`, `/auth/register` and the email endpoints share one per-IP limit (`AUTH_RATE_LIMIT_PER_MINUTE`, default 10, `AUTH_RATE_LIMIT_BURST`, default 5; `0` disables it), answered with `429` and `Retry-After`. It is kept in memory **per instance**, so with N replicas the real limit is N times higher; put a limiter in front of it for a hard guarantee. The client IP is `c.RealIP()`: behind a proxy, configure Echo's `IPExtractor` or every request shares the proxy's address.
+
 
 ## Context and Request Tracing
 
@@ -323,18 +444,15 @@ spec:
 
 - **Liveness** never checks dependencies — a database outage should take pods out of rotation (readiness), not restart them.
 - **Readiness** checks are registered in `main.go` (`health.NewHealthHandler`); add Redis, MongoDB, etc. when you wire them in.
-- Probe paths skip `X-Client-Id` verification and are not written to the request log.
+- Probe paths are not written to the request log.
 - Exit code is `0` after a graceful shutdown and `1` when the server fails, so Kubernetes restarts failed pods.
 
 ## Request Headers
 
 | Header | Description |
 |---|---|
-| `X-Client-Id` | Required on every request — identifies the calling client |
 | `X-Client-Version` | Optional — the client app version, allowed through CORS for the frontend |
-| `Authorization` | `Bearer <token>` — required for protected routes |
-| `X-Service-Token` | Service-to-service secret token |
-| `X-Renew-Token` | Set to `"true"` to use a refresh token instead of access token |
+| `Authorization` | `Bearer <access token>` for protected routes; `Basic <client_id:secret>` on `/oauth/token` for confidential clients |
 | `X-Request-Id` | Optional — reused as the request ID for tracing; generated when absent and always returned in the response |
 
 ## Error Response Format
@@ -691,7 +809,7 @@ fastLLM := langchain.NewLangChainInstance(configs, configs.Envs.FastLLM)
 | Request model in `commons/models` (`json` + `validate` tags) | Tool input model in `commons/models` (`json` + `validate` + `description` tags) |
 | `c.Bind` + `c.Validate` | `agents.NewTool` decodes and validates the model's arguments — and generates the JSON schema the model sees from the same tags |
 | Handler in `interfaces/http/api/<domain>` calls a use case | Tool in `interfaces/agents/<domain>` calls a use case |
-| `RegisterRoutes` | `RegisterTools`, gathered by `agent_tools.NewAgentTools(usecases...)` |
+| `RegisterRoutes` | `RegisterTools`, gathered by `agents.NewAgentTools(usecases...)` |
 | `utils.ErrorResponse` | Same rules: `utils.New…Error` messages reach the model; other errors are hidden behind an error ID and logged |
 
 ```go
@@ -716,7 +834,7 @@ func (h *OrdersAgentTools) GetOrder(ctx context.Context, input models.GetOrderTo
 }
 ```
 
-Register a new domain in `interfaces/agents/handler.go` (a field plus its use cases in `NewAgentTools`), then wire it once in `main.go` like the HTTP handlers: `agentTools := agent_tools.NewAgentTools(systemUsecase, ordersUsecase)`. Use `struct{}` as the input type for tools without input; `agents.FromLangChainTool(tool)` wraps existing langchaingo `tools.Tool` implementations.
+Register a new domain in `interfaces/agents/handler.go` (a field plus its use cases in `NewAgentTools`), then wire it once in `main.go` like the HTTP handlers: `agentTools := agents.NewAgentTools(systemUsecase, ordersUsecase)`. Use `struct{}` as the input type for tools without input; `agents.FromLangChainTool(tool)` wraps existing langchaingo `tools.Tool` implementations.
 
 **3. Create agents — each can use a different LLM or model — and combine them.** `AsTool` lets one agent delegate to another:
 
@@ -757,13 +875,29 @@ result, err := coordinator.Run(ctx, userMessage,
 - `MaxIterations` (default 10) stops a model that keeps calling tools; the run then returns `models.ErrAgentMaxIterations`.
 - A sub-agent starts fresh for every task, so the delegating agent must put all needed context in the task text.
 
+## Module Conventions
+
+Every module (a folder under `applications/usecases/`, `infrastructures/repositories/`, `interfaces/http/api/` or `interfaces/http/middlewares/`) uses the same files:
+
+| File | Holds |
+|---|---|
+| `handler.go` | The module struct, its `New...` constructor and every function called from outside the module (the entry points other layers or modules use) |
+| `helper.go` | Everything that is only used inside the module, exported or not |
+| `constant.go` | Constants and vars that only this module uses |
+| `route.go` | Interface modules only: `RegisterRoutes` |
+
+- No helper function and no constant in `handler.go`: a function called from outside the module stays in `handler.go`, one used only inside goes to `helper.go`. Do not split `handler.go` by resource. A constant shared by several modules goes to `commons/models/`; one used by a single module goes to that module's `constant.go`.
+- Errors with a fixed message always live in `commons/models/` (`models.ErrXxx`).
+- Naming: one feature name in every layer (`accounts`, `oauth`, `admin`, ...): `AccountsUsecase`, `AccountsHandler`, `commons/models/accounts.go`. Repositories are named after the data (`UsersRepositories`). Middlewares are `New<Name>Middleware`. Imports in `main.go` use a layer alias: `usecaseAccounts`, `repositoryUsers`, `accountsAPI`, `rateLimitMiddleware`.
+
+`instruction.md` has the full rules, the naming table and the commands that check them.
 
 ## Adding a New Domain
 
 1. Add models to `commons/models/`
-2. Add repository to `infrastructures/repositories/<domain>/handler.go` (query via `dbInstances.MainDB`)
+2. Add repository to `infrastructures/repositories/<domain>/handler.go` (query via `dbInstances.MainDB`; helpers in `helper.go`)
 3. If the model needs a table, register it for auto-migration in `infrastructures/databases/handler.go`
-4. Add use case to `applications/usecases/<domain>/handler.go`
+4. Add use case to `applications/usecases/<domain>/handler.go` (helpers in `helper.go`)
 5. Add handler + routes under `interfaces/http/api/<domain>/`
 6. Register routes in `main.go`
 

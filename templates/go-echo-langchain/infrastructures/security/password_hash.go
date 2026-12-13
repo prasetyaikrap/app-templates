@@ -2,71 +2,60 @@ package security
 
 import (
 	"errors"
-	"go-serviceboilerplate/commons/utils"
+	"fmt"
+	"go-serviceboilerplate/commons/models"
 	"go-serviceboilerplate/infrastructures/configurations"
-	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
 type PasswordHashSecurity struct {
-	Configs *configurations.Configs
-	Cost    int
+	cost      int
+	dummyHash string
 }
 
-func NewPasswordHashSecurity(configs *configurations.Configs, cost int) *PasswordHashSecurity {
-	return &PasswordHashSecurity{Cost: cost, Configs: configs}
+// NewPasswordHashSecurity uses the bcrypt cost from BCRYPT_COST
+func NewPasswordHashSecurity(configs *configurations.Configs) *PasswordHashSecurity {
+	cost := configs.Envs.Auth.BcryptCost
+	dummy, _ := bcrypt.GenerateFromPassword([]byte("dummy-password-for-timing"), cost)
+
+	return &PasswordHashSecurity{cost: cost, dummyHash: string(dummy)}
 }
 
-func (s *PasswordHashSecurity) Hash(password string) (string, error) {
-	bytes, err := bcrypt.GenerateFromPassword([]byte(password), s.Cost)
-	if(err != nil) {
-		return "", utils.NewInvariantError(err)
-	}
-    return string(bytes), nil
+// DummyCompare spends the same time as Compare without any account. Call it when the user does not exist, so a
+// login for an unknown email takes as long as one with a wrong password.
+func (p *PasswordHashSecurity) DummyCompare(password string) {
+	_ = bcrypt.CompareHashAndPassword([]byte(p.dummyHash), []byte(password))
 }
 
-func (s *PasswordHashSecurity) ComparePassword(password, passwordHash string) bool {
-	err := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(password))
-	return err == nil 
+func (p *PasswordHashSecurity) Hash(password string) (string, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), p.cost)
+	if err != nil {
+		return "", fmt.Errorf("password hash: %w", err)
+	}
+
+	return string(hash), nil
 }
 
-func (s *PasswordHashSecurity) ValidatePassword(password string) error {
-	if len(password) < 8 {
-		return utils.NewInvariantError(errors.New("password must be at least 8 characters long"))
-	}
+// Compare returns nil when password matches hash, bcrypt.ErrMismatchedHashAndPassword when it does not
+func (p *PasswordHashSecurity) Compare(hash, password string) error {
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
+}
 
-	var hasLetter, hasDigit, hasSpecial, hasSpace, hasUnsafe bool
+// IsMismatch reports whether err from Compare means a wrong password (not a broken hash)
+func IsMismatch(err error) bool {
+	return errors.Is(err, bcrypt.ErrMismatchedHashAndPassword)
+}
 
-	for _, ch := range password {
-		switch {
-		case unicode.IsLetter(ch):
-			hasLetter = true
-		case unicode.IsDigit(ch):
-			hasDigit = true
-		case unicode.IsSpace(ch):
-			hasSpace = true
-		case utils.IsSafeSpecialChar(ch):
-			hasSpecial = true
-		case unicode.IsPunct(ch) || unicode.IsSymbol(ch):
-			hasUnsafe = true
-		}
+// ValidatePasswordPolicy follows NIST SP 800-63B: at least 8 characters, at most 72 bytes (bcrypt limit),
+// any characters including spaces and unicode, no forced symbols or digits
+func ValidatePasswordPolicy(password string) error {
+	if utf8.RuneCountInString(password) < models.PasswordMinLength {
+		return models.ErrPasswordTooShort
 	}
-
-	if hasSpace {
-		return utils.NewInvariantError(errors.New("password cannot contain spaces"))
-	}
-	if hasUnsafe {
-		return utils.NewInvariantError(errors.New("password contains unsafe special characters"))
-	}
-	if !hasLetter {
-		return utils.NewInvariantError(errors.New("password must contain at least one letter"))
-	}
-	if !hasDigit {
-		return utils.NewInvariantError(errors.New("password must contain at least one digit"))
-	}
-	if !hasSpecial {
-		return utils.NewInvariantError(errors.New("password must contain at least one special character"))
+	if len(password) > models.PasswordMaxBytes {
+		return models.ErrPasswordTooLong
 	}
 
 	return nil

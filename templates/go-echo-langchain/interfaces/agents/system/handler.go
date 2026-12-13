@@ -1,4 +1,4 @@
-package system_agent
+package system
 
 import (
 	"context"

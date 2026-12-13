@@ -210,7 +210,7 @@ func TestUnknownToolCallSkipsSignatureValidation(t *testing.T) {
 	}
 
 	call := fake.requests[0]["contents"].([]any)[1].(map[string]any)["parts"].([]any)[0].(map[string]any)
-	if call["thoughtSignature"] != base64.StdEncoding.EncodeToString([]byte(models.GeminiSkipThoughtSignature)) {
+	if call["thoughtSignature"] != base64.StdEncoding.EncodeToString([]byte("skip_thought_signature_validator")) {
 		t.Errorf("call %v", call)
 	}
 }

@@ -364,7 +364,7 @@ mainLLM := langchain.NewLangChainInstance(configs, configs.Envs.MainLLM)
 ordersRepositories := repositoryOrders.NewOrdersRepositories(dbInstances)
 ordersUsecase := usecaseOrders.NewOrdersUsecase(ordersRepositories)
 
-agentTools := agent_tools.NewAgentTools(systemUsecase, ordersUsecase)
+agentTools := agents.NewAgentTools(systemUsecase, ordersUsecase)
 
 supportAgent := &amp;agents.Agent{
 	Name:         "support",
@@ -502,13 +502,13 @@ func (h *OrdersAgentTools) GetOrder(ctx context.Context, input models.GetOrderTo
         <span class="file">interfaces/agents/handler.go</span>
         <p>Add a field and the use case parameter, like adding a handler to the router.</p>
 <pre><code>type AgentTools struct {
-	System *system_agent.SystemAgentTools
+	System *systemAgents.SystemAgentTools
 	Orders *orders_agent.OrdersAgentTools <span class="c">// new</span>
 }
 
 func NewAgentTools(systemUsecase *usecaseSystem.SystemUsecase, ordersUsecase *usecaseOrders.OrdersUsecase) *AgentTools {
 	return &amp;AgentTools{
-		System: system_agent.NewSystemAgentTools(systemUsecase),
+		System: systemAgents.NewSystemAgentTools(systemUsecase),
 		Orders: orders_agent.NewOrdersAgentTools(ordersUsecase), <span class="c">// new</span>
 	}
 }
@@ -518,7 +518,7 @@ func NewAgentTools(systemUsecase *usecaseSystem.SystemUsecase, ordersUsecase *us
         <h3>Give it to an agent <span class="layer-tag lt-commons">main.go</span></h3>
         <span class="file">main.go</span>
         <p>Pass the use case in, then list the tools on the agents that should have them.</p>
-<pre><code>agentTools := agent_tools.NewAgentTools(systemUsecase, ordersUsecase)
+<pre><code>agentTools := agents.NewAgentTools(systemUsecase, ordersUsecase)
 supportAgent.Tools = append(supportAgent.Tools, agentTools.Orders.RegisterTools()...)</code></pre>
       </li>
     </ol>

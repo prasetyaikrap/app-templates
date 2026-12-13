@@ -147,13 +147,13 @@ func maxTokens(opts llms.CallOptions) int64 {
 		return int64(opts.MaxTokens)
 	}
 	if isStreaming(opts) {
-		return models.LLMDefaultStreamingMaxTokens
+		return defaultStreamingMaxTokens
 	}
-	return models.LLMDefaultMaxTokens
+	return defaultMaxTokens
 }
 
 func supportsServerSideFallback(model string) bool {
-	for _, prefix := range models.LLMServerSideFallbackModels {
+	for _, prefix := range serverSideFallbackModels {
 		if strings.HasPrefix(model, prefix) {
 			return true
 		}

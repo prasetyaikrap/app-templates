@@ -103,3 +103,6 @@ Desktop.ini
 
 # Local storage data (LOCAL_STORAGE_BASE_DIR default)
 /storage/
+
+# Per-environment OAuth clients (copy files/oauth_clients.example.json)
+/files/oauth_clients.json

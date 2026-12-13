@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"fmt"
 	"go-serviceboilerplate/commons/models"
 	"go-serviceboilerplate/infrastructures/configurations"
@@ -13,13 +14,16 @@ import (
 	"gorm.io/gorm/logger"
 )
 
+type Seeder func(ctx context.Context, db *gorm.DB) error
+
 // NewPostgresInstance opens a Postgres connection. Create one per database the service needs, e.g.
 //
-//	mainDB := postgres.NewPostgresInstance(configs, configs.Envs.MainDB, &entities.User{})
-//	analyticsDB := postgres.NewPostgresInstance(configs, configs.Envs.AnalyticsDB, &entities.Event{})
+//	mainDB := postgres.NewPostgresInstance(configs, configs.Envs.MainDB, []any{&entities.User{}}, postgres.SeedRolePermissions)
+//	analyticsDB := postgres.NewPostgresInstance(configs, configs.Envs.AnalyticsDB, []any{&entities.Event{}})
 //
-// migrateModels are auto-migrated only when dbConfig.AutoMigrate is true
-func NewPostgresInstance(configs *configurations.Configs, dbConfig models.PostgresConfig, migrateModels ...any) *gorm.DB {
+// migrateModels are auto-migrated only when dbConfig.AutoMigrate is true. seeders run in order after the migration,
+// on every startup, so they must be idempotent. A failing seeder stops the service.
+func NewPostgresInstance(configs *configurations.Configs, dbConfig models.PostgresConfig, migrateModels []any, seeders ...Seeder) *gorm.DB {
 	db, err := connect(configs, dbConfig)
 	if err != nil {
 		configs.Logger.Fatal("Database initialization failed", "name", dbConfig.Name, "error", err)
@@ -31,6 +35,15 @@ func NewPostgresInstance(configs *configurations.Configs, dbConfig models.Postgr
 		}
 
 		configs.Logger.Info("Database Migration Successful", "name", dbConfig.Name)
+	}
+
+	for _, seed := range seeders {
+		if err := seed(context.Background(), db); err != nil {
+			configs.Logger.Fatal("Database seeding failed", "name", dbConfig.Name, "error", err)
+		}
+	}
+	if len(seeders) > 0 {
+		configs.Logger.Info("Database Seeding Successful", "name", dbConfig.Name)
 	}
 
 	return db
