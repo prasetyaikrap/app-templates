@@ -12,7 +12,9 @@ GitHub and are downloaded when you run a command.
 |---|---|---|---|
 | `nextjs-chakra` | node | Next.js + Chakra UI | `npm create @prasetyaikrap/nextjs-chakra my-app` |
 | `tanstack-start` | node | TanStack Start + Vite | `npm create @prasetyaikrap/tanstack-start my-app` |
-| `go-service` | go | Go Echo service | `npm create @prasetyaikrap/go-service my-app` |
+| `go-echo` | go | Go Echo service | `npm create @prasetyaikrap/go-echo my-app` |
+| `go-echo-auth` | go | Go Echo service with authentication (JWT) | `npm create @prasetyaikrap/go-echo-auth my-app` |
+| `go-echo-llm` | go | Go Echo service with authentication (JWT) and LangChain agents (OpenAI, Claude, Gemini, Ollama) | `npm create @prasetyaikrap/go-echo-llm my-app` |
 
 `templates.json` is the source of truth for this list.
 
@@ -23,11 +25,11 @@ GitHub and are downloaded when you run a command.
 npm create @prasetyaikrap
 
 # Direct: one command per template
-npm create @prasetyaikrap/go-service my-app
+npm create @prasetyaikrap/go-echo my-app
 
 # Also works with bun, or npx using the full package name
-bun create @prasetyaikrap/go-service my-app
-npx @prasetyaikrap/create-go-service my-app
+bun create @prasetyaikrap/go-echo my-app
+npx @prasetyaikrap/create-go-echo my-app
 ```
 
 `npm create @prasetyaikrap/<name>` runs the package `@prasetyaikrap/create-<name>`. `npx` does not add the `create-`

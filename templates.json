@@ -1,5 +1,7 @@
 [
   { "name": "nextjs-chakra", "lang": "node", "description": "Next.js + Chakra UI" },
   { "name": "tanstack-start", "lang": "node", "description": "TanStack Start + Vite" },
-  { "name": "go-service", "lang": "go", "description": "Go Echo service" }
+  { "name": "go-echo", "lang": "go", "description": "Go Echo service" },
+  { "name": "go-echo-auth", "lang": "go", "description": "Go Echo service with authentication (JWT)" },
+  { "name": "go-echo-llm", "lang": "go", "description": "Go Echo service with authentication (JWT) and LangChain agents (OpenAI, Claude, Gemini, Ollama)" }
 ]

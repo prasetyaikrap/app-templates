@@ -42,7 +42,7 @@ if (existsSync(path.join(source, "infrastrucutres"))) warn.push('"infrastrucutre
 const registry = JSON.parse(readFileSync("templates.json", "utf8"));
 if (!registry.some((t) => t.name === name)) {
   registry.push({ name, lang, description: desc });
-  writeFileSync("templates.json", JSON.stringify(registry, null, 2) + "\n");
+  writeFileSync("templates.json", "[\n" + registry.map((t) => "  " + JSON.stringify(t).replace(/^\{/, "{ ").replace(/\}$/, " }").replace(/,"/g, ", \"").replace(/":/g, "\": ")).join(",\n") + "\n]\n");
   console.log(`registered "${name}" in templates.json`);
 }
 console.log(`copied -> ${target}\nskipped: ${skipped.join(", ") || "(none)"}`);
