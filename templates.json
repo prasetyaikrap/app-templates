@@ -1,0 +1,5 @@
+[
+  { "name": "nextjs-chakra", "lang": "node", "description": "Next.js + Chakra UI" },
+  { "name": "tanstack-start", "lang": "node", "description": "TanStack Start + Vite" },
+  { "name": "go-service", "lang": "go", "description": "Go Echo service" }
+]

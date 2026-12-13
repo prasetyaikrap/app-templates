@@ -1,0 +1,37 @@
+{
+  "name": "@prasetyaikrap/create",
+  "version": "1.0.0",
+  "description": "Scaffold a new project from prasetyaikrap/app-templates",
+  "type": "module",
+  "bin": {
+    "create": "dist/index.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts src/cli.ts --format esm --no-splitting --clean",
+    "build:packages": "bun run validate && bun run build && node scripts/build-packages.mjs",
+    "publish:packages": "bun run build:packages && node scripts/publish-packages.mjs",
+    "dev": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "validate": "node scripts/validate.mjs",
+    "import": "node scripts/import-template.mjs"
+  },
+  "dependencies": {
+    "@clack/prompts": "latest",
+    "giget": "latest"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "tsup": "latest",
+    "tsx": "latest",
+    "typescript": "latest"
+  }
+}
