@@ -19,5 +19,7 @@ dist
 
 # Not needed to build
 Dockerfile
+docker-compose.yml
+docker
 .dockerignore
 *.md

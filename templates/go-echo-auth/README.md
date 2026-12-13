@@ -91,7 +91,7 @@ A production-ready starter template for building backend REST API services using
 ## Prerequisites
 
 - Go **1.26** or later
-- PostgreSQL database
+- PostgreSQL database — or Docker / Podman to run the bundled `docker-compose.yml`
 - Optional: MongoDB, Redis, a STOMP message broker, an S3-compatible bucket, and a writable directory for local storage — only needed when you use those features
 
 ## Getting Started
@@ -109,7 +109,20 @@ cd go-echo-boilerplate
 go mod download
 ```
 
-### 3. Configure environment variables
+### 3. Start local services
+
+`docker-compose.yml` runs the dependencies for local development (`podman compose` works the same). Postgres starts by default; the others are opt-in profiles:
+
+```bash
+docker compose up -d                                     # Postgres 18 (also creates app_test for database tests)
+docker compose --profile mongo --profile redis up -d     # add MongoDB and Redis
+docker compose --profile all up -d                       # everything: Postgres, MongoDB, Redis, RabbitMQ (STOMP)
+docker compose --profile all down                        # stop (add -v to delete the data)
+```
+
+Credentials are fixed dev values that already match `.env_example`. If a port is taken, set `POSTGRES_PORT`, `MONGO_PORT`, `REDIS_PORT`, `STOMP_PORT` or `RABBITMQ_UI_PORT` in `.env` and update the matching DSN/URL. S3 is not included; use a real bucket or any S3-compatible server.
+
+### 4. Configure environment variables
 
 ```bash
 cp .env_example .env
@@ -137,7 +150,7 @@ REQUEST_BODY_LIMIT=10M             # Max request body size (413 when exceeded); 
 # Optional connection timeouts, disabled unless set: SERVER_READ_TIMEOUT, SERVER_WRITE_TIMEOUT, SERVER_IDLE_TIMEOUT
 
 # PostgreSQL
-DB_DSN="host=localhost user=postgres password=postgres dbname=mydb port=5432 sslmode=disable TimeZone=UTC"
+DB_DSN="host=localhost user=postgres password=postgres dbname=app port=5432 sslmode=disable TimeZone=UTC"
 DB_MAX_CONN_IDLE=10
 DB_MAX_CONN_IDLE_LIFETIME=30       # Minutes
 DB_MAX_CONN=25
@@ -161,8 +174,8 @@ REDIS_DEFAULT_TTL=60               # Minutes
 
 # STOMP message broker (example: RabbitMQ with the STOMP plugin)
 STOMP_ADDRESS=localhost:61613
-STOMP_LOGIN=guest
-STOMP_PASSCODE=guest
+STOMP_LOGIN=app
+STOMP_PASSCODE=app
 STOMP_HOST=/                       # Virtual host
 
 # S3-compatible storage (example: Cloudflare R2)
@@ -177,7 +190,7 @@ S3_PUBLIC_HOST=https://cdn.example.com
 
 `.env_example` lists every supported variable, and each field in `commons/models/configs.go` documents its env var, unit and default.
 
-### 4. Run the server
+### 5. Run the server
 
 ```bash
 go run main.go
@@ -185,7 +198,7 @@ go run main.go
 
 The server starts on the port defined by `PORT` (default: `3005`).
 
-### 5. Run the tests
+### 6. Run the tests
 
 ```bash
 go test ./...
@@ -193,7 +206,7 @@ go test ./...
 
 Tests use only the standard library (`testing`, `httptest`) and need no database or broker.
 
-### 6. Run with Docker
+### 7. Run with Docker
 
 ```bash
 docker build -t go-echo-boilerplate .
@@ -417,14 +430,10 @@ Works with any STOMP broker — ActiveMQ, RabbitMQ (STOMP plugin), Artemis, Amaz
 
 #### 1. Run a broker locally (optional)
 
-RabbitMQ with the STOMP plugin enabled:
+RabbitMQ with the STOMP plugin enabled, from `docker-compose.yml`:
 
 ```bash
-docker run -d --name rabbitmq \
-  -e RABBITMQ_DEFAULT_USER=app -e RABBITMQ_DEFAULT_PASS=app \
-  -p 61613:61613 -p 15672:15672 \
-  rabbitmq:3.13-management \
-  sh -c "rabbitmq-plugins enable --offline rabbitmq_stomp && exec docker-entrypoint.sh rabbitmq-server"
+docker compose --profile broker up -d
 ```
 
 Management UI: http://localhost:15672 (app / app).

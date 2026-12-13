@@ -1,0 +1,89 @@
+# Local development dependencies. Not used in production.
+#
+# Start Postgres:        docker compose up -d                       (podman compose works the same)
+# Add optional services: docker compose --profile mongo --profile redis --profile broker up -d
+#                        or: docker compose --profile all up -d
+# Stop:                  docker compose --profile all down           (data is kept in the volumes)
+# Reset all data:        docker compose --profile all down -v
+#
+# Credentials are fixed dev values that match .env_example. Host ports can be changed
+# in .env (POSTGRES_PORT, MONGO_PORT, REDIS_PORT, STOMP_PORT, RABBITMQ_UI_PORT) if one is taken.
+
+services:
+  postgres:
+    # Fully qualified so Podman doesn't have to guess the registry
+    image: docker.io/library/postgres:18
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: app
+    volumes:
+      # Postgres 18 images keep their data under /var/lib/postgresql/18/docker
+      - postgres-data:/var/lib/postgresql
+      # Runs once, on the first start with an empty volume: creates the app_test database
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mongo:
+    profiles: ["mongo", "all"]
+    image: docker.io/library/mongo:8
+    restart: unless-stopped
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: app
+      MONGO_INITDB_ROOT_PASSWORD: app
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    profiles: ["redis", "all"]
+    image: docker.io/library/redis:8
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # RabbitMQ with the STOMP plugin. Management UI: http://localhost:15672 (app / app)
+  rabbitmq:
+    profiles: ["broker", "all"]
+    image: docker.io/library/rabbitmq:4-management
+    restart: unless-stopped
+    command: sh -c "rabbitmq-plugins enable --offline rabbitmq_stomp && exec docker-entrypoint.sh rabbitmq-server"
+    ports:
+      - "${STOMP_PORT:-61613}:61613"
+      - "${RABBITMQ_UI_PORT:-15672}:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: app
+      RABBITMQ_DEFAULT_PASS: app
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+volumes:
+  postgres-data:
+  mongo-data:
+  redis-data:
+  rabbitmq-data:
