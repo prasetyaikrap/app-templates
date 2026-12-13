@@ -14,7 +14,7 @@ GitHub and are downloaded when you run a command.
 | `tanstack-start` | node | TanStack Start + Vite | `npm create @prasetyaikrap/tanstack-start my-app` |
 | `go-echo` | go | Go Echo service | `npm create @prasetyaikrap/go-echo my-app` |
 | `go-echo-auth` | go | Go Echo service with OAuth2 authentication (authorization code + PKCE, RBAC) | `npm create @prasetyaikrap/go-echo-auth my-app` |
-| `go-echo-langchain` | go | Go Echo service with authentication (JWT) and LangChain agents (OpenAI, Claude, Gemini, Ollama) | `npm create @prasetyaikrap/go-echo-langchain my-app` |
+| `go-echo-langchain` | go | Go Echo service with OAuth2 authentication (authorization code + PKCE, RBAC) and LangChain agents (OpenAI, Claude, Gemini, Ollama) | `npm create @prasetyaikrap/go-echo-langchain my-app` |
 
 `templates.json` is the source of truth for this list.
 
