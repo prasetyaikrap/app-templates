@@ -35,6 +35,9 @@ type ApplicationConfig struct {
 	// RequestBodyLimit rejects request bodies larger than this with 413, e.g. "10M", "512K", "1G". "0" disables it
 	// (env: REQUEST_BODY_LIMIT, default "10M")
 	RequestBodyLimit 		string
+	// TrustedProxies are the CIDRs or IPs of the reverse proxies whose X-Forwarded-For header is believed when
+	// reading the client IP. Empty trusts no proxy: the IP is the TCP peer's (env: TRUSTED_PROXIES, comma-separated, default empty)
+	TrustedProxies 			[]string
 	// CORSConfig is applied to every route. Allowed origins are the union of every OAuth client's allowed_origins and are set in main.go once the clients file is loaded. No cookies are used, so credentials are off
 	CORSConfig				middleware.CORSConfig
 }

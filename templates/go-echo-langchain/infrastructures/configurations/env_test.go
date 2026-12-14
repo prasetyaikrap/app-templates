@@ -289,3 +289,17 @@ func TestGetLLMEnvConfigUsesPrefix(t *testing.T) {
 		t.Errorf("unexpected config: %+v", got)
 	}
 }
+
+func TestTrustedProxiesParsing(t *testing.T) {
+	setRequiredEnv(t)
+
+	t.Setenv("TRUSTED_PROXIES", "")
+	if got := GetENVConfig().Application.TrustedProxies; len(got) != 0 {
+		t.Errorf("default must trust no proxy, got %v", got)
+	}
+
+	t.Setenv("TRUSTED_PROXIES", " 10.0.0.0/8 , 192.0.2.1,,")
+	if got := GetENVConfig().Application.TrustedProxies; len(got) != 2 || got[0] != "10.0.0.0/8" || got[1] != "192.0.2.1" {
+		t.Errorf("got %v", got)
+	}
+}

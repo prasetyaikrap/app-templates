@@ -45,6 +45,7 @@ func SyncPermissionCatalog(tx *gorm.DB, catalog []models.PermissionDefinition) e
 			Key:         definition.Key,
 			Resource:    definition.Resource,
 			Category:    definition.Category,
+			ScopeType:   definition.ScopeType,
 			Name:        definition.Name,
 			Description: definition.Description,
 			SortOrder:   i,
@@ -54,7 +55,7 @@ func SyncPermissionCatalog(tx *gorm.DB, catalog []models.PermissionDefinition) e
 	if len(permissions) > 0 {
 		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "key"}},
-			DoUpdates: clause.AssignmentColumns([]string{"resource", "category", "name", "description", "sort_order", "updated_at"}),
+			DoUpdates: clause.AssignmentColumns([]string{"resource", "category", "scope_type", "name", "description", "sort_order", "updated_at"}),
 		}).Create(&permissions).Error; err != nil {
 			return fmt.Errorf("upsert permissions: %w", err)
 		}
@@ -79,6 +80,7 @@ func SyncSystemRoles(tx *gorm.DB, roles []models.SystemRoleDefinition) error {
 	for _, definition := range roles {
 		key := definition.Key
 		role := models.Role{
+			ScopeType:   definition.ScopeType,
 			Key:         &key,
 			Name:        definition.Name,
 			Description: definition.Description,
@@ -86,14 +88,14 @@ func SyncSystemRoles(tx *gorm.DB, roles []models.SystemRoleDefinition) error {
 		}
 
 		if err := tx.Omit(clause.Associations).Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "key"}},
+			Columns:   []clause.Column{{Name: "scope_type"}, {Name: "key"}},
 			DoUpdates: clause.AssignmentColumns([]string{"name", "description", "is_system", "updated_at"}),
 		}).Create(&role).Error; err != nil {
 			return fmt.Errorf("upsert role %s: %w", definition.Key, err)
 		}
 
 		var roleID string
-		if err := tx.Model(&models.Role{}).Where("key = ?", definition.Key).Pluck("id", &roleID).Error; err != nil || roleID == "" {
+		if err := tx.Model(&models.Role{}).Where("scope_type = ? AND key = ?", definition.ScopeType, definition.Key).Pluck("id", &roleID).Error; err != nil || roleID == "" {
 			return fmt.Errorf("find role %s: %w", definition.Key, err)
 		}
 

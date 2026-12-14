@@ -110,12 +110,29 @@ func (m *AuthenticationsMiddleware) RequireVerifiedEmail(next echo.HandlerFunc) 
 	}
 }
 
-// RequirePermission requires the user to hold every one of the permissions. See requirePermissions.
+// RequirePermission requires the user to hold every one of the permissions globally. See requireAccess.
 func (m *AuthenticationsMiddleware) RequirePermission(permissions ...string) echo.MiddlewareFunc {
-	return m.requirePermissions(func(set models.PermissionSet) bool { return set.HasAll(permissions...) })
+	return m.requireAccess(func(access *models.UserAccess, _ echo.Context) bool { return access.Global.HasAll(permissions...) })
 }
 
-// RequireAnyPermission requires the user to hold at least one of the permissions. See requirePermissions.
+// RequireAnyPermission requires the user to hold at least one of the permissions globally. See requireAccess.
 func (m *AuthenticationsMiddleware) RequireAnyPermission(permissions ...string) echo.MiddlewareFunc {
-	return m.requirePermissions(func(set models.PermissionSet) bool { return set.HasAny(permissions...) })
+	return m.requireAccess(func(access *models.UserAccess, _ echo.Context) bool { return access.Global.HasAny(permissions...) })
+}
+
+// RequireScopedPermission requires the user to hold every one of the permissions inside a scope: the scope id is
+// the route param named param, and the user's global permissions count too (access.In). A missing param or a scope
+// the user has no role in only has the global permissions. See requireAccess.
+func (m *AuthenticationsMiddleware) RequireScopedPermission(scopeType, param string, permissions ...string) echo.MiddlewareFunc {
+	return m.requireAccess(func(access *models.UserAccess, c echo.Context) bool {
+		return access.In(scopeType, c.Param(param)).HasAll(permissions...)
+	})
+}
+
+// RequireAnyScopedPermission requires the user to hold at least one of the permissions inside a scope. See
+// RequireScopedPermission.
+func (m *AuthenticationsMiddleware) RequireAnyScopedPermission(scopeType, param string, permissions ...string) echo.MiddlewareFunc {
+	return m.requireAccess(func(access *models.UserAccess, c echo.Context) bool {
+		return access.In(scopeType, c.Param(param)).HasAny(permissions...)
+	})
 }

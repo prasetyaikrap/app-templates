@@ -11,28 +11,53 @@ var (
 	ErrRoleInUse          = errors.New("the role is held by users: remove it from them first")
 	ErrSystemRoleReadOnly = errors.New("system roles cannot be edited or deleted")
 	ErrUnknownPermission  = errors.New("unknown permission")
+
+	ErrUnknownScopeType        = errors.New("unknown scope type")
+	ErrPermissionScopeMismatch = errors.New("a role cannot hold a permission narrower than allowed for its scope type")
 )
 
 type PermissionDefinition struct {
 	Key         string
 	Resource    string
 	Category    string
+	ScopeType   string
 	Name        string
 	Description string
 }
 
 type SystemRoleDefinition struct {
 	Key         string
+	ScopeType   string
 	Name        string
 	Description string
 	Permissions []string
 }
 
+type UserRoleAssignment struct {
+	Role
+	ScopeID string
+}
+
 type PermissionSet map[string]struct{}
 
 type UserAccess struct {
-	Permissions PermissionSet
-	Suspended   bool
+	Global    PermissionSet
+	Scopes    map[string]map[string]PermissionSet
+	Suspended bool
+}
+
+// In returns the effective permissions inside one scope: the global permissions plus the ones granted in that
+// scope. An unknown scope yields the global permissions only. The result is a new set, safe to modify.
+func (a *UserAccess) In(scopeType, scopeID string) PermissionSet {
+	effective := make(PermissionSet, len(a.Global))
+	for permission := range a.Global {
+		effective[permission] = struct{}{}
+	}
+	for permission := range a.Scopes[scopeType][scopeID] {
+		effective[permission] = struct{}{}
+	}
+
+	return effective
 }
 
 // NewPermissionSet builds a PermissionSet from permission keys. Duplicates collapse into one entry.

@@ -88,7 +88,7 @@ func TestSyncRemovesPermissionFromEveryRole(t *testing.T) {
 			reduced = append(reduced, permission)
 		}
 	}
-	roles := []models.SystemRoleDefinition{{Key: "admin", Name: "Admin", Permissions: []string{constants.PERMISSION_RBAC_ACCESS}}}
+	roles := []models.SystemRoleDefinition{{Key: "admin", Name: "Admin", ScopeType: constants.SCOPE_GLOBAL, Permissions: []string{constants.PERMISSION_RBAC_ACCESS}}}
 	sync(t, db, reduced, roles)
 
 	if got := count(t, db, "permissions"); got != int64(len(reduced)) {
@@ -147,7 +147,7 @@ func TestSyncResetsSystemRolesAndLeavesCustomRolesAlone(t *testing.T) {
 func TestSyncRejectsInvalidDefinitions(t *testing.T) {
 	db := testdb.Open(t)
 
-	roles := []models.SystemRoleDefinition{{Key: "bad", Name: "Bad", Permissions: []string{"unknown_permission"}}}
+	roles := []models.SystemRoleDefinition{{Key: "bad", Name: "Bad", ScopeType: constants.SCOPE_GLOBAL, Permissions: []string{"unknown_permission"}}}
 	if err := postgres.SyncRolePermissions(context.Background(), db, constants.PERMISSION_CATALOG, roles); err == nil {
 		t.Fatal("a role granting a permission outside the catalog must fail")
 	}
@@ -175,5 +175,48 @@ func TestSyncSecondSystemUserIsRejected(t *testing.T) {
 	}
 	if err := db.Create(&other).Error; err != nil {
 		t.Errorf("several regular users are allowed: %v", err)
+	}
+}
+
+func TestSyncStoresScopeTypeAndAllowsSameKeyInTwoScopes(t *testing.T) {
+	t.Cleanup(func() { constants.SCOPE_TYPES = []string{} })
+	constants.SCOPE_TYPES = []string{"workspace"}
+	db := testdb.Open(t)
+
+	catalog := []models.PermissionDefinition{
+		{Key: "g", ScopeType: "global", Resource: "r", Category: "c", Name: "G"},
+		{Key: "w", ScopeType: "workspace", Resource: "r", Category: "c", Name: "W"},
+	}
+	roles := []models.SystemRoleDefinition{
+		{Key: "owner", Name: "Owner", ScopeType: "global", Permissions: []string{"g", "w"}},
+		{Key: "owner", Name: "Owner", ScopeType: "workspace", Permissions: []string{"w"}},
+	}
+	sync(t, db, catalog, roles)
+	sync(t, db, catalog, roles)
+
+	if got := count(t, db, "roles"); got != 2 {
+		t.Errorf("roles = %d, want 2", got)
+	}
+	var scope string
+	db.Table("permissions").Where("key = ?", "w").Pluck("scope_type", &scope)
+	if scope != "workspace" {
+		t.Errorf("permission scope_type = %q", scope)
+	}
+	var workspaceKeys []string
+	db.Raw(`SELECT rp.permission_key FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.scope_type = 'workspace'`).Scan(&workspaceKeys)
+	if !slices.Equal(workspaceKeys, []string{"w"}) {
+		t.Errorf("workspace role permissions = %v", workspaceKeys)
+	}
+}
+
+func TestSyncRejectsScopedRoleWithGlobalPermission(t *testing.T) {
+	t.Cleanup(func() { constants.SCOPE_TYPES = []string{} })
+	constants.SCOPE_TYPES = []string{"workspace"}
+	db := testdb.Open(t)
+
+	catalog := []models.PermissionDefinition{{Key: "g", ScopeType: "global"}}
+	roles := []models.SystemRoleDefinition{{Key: "r", Name: "R", ScopeType: "workspace", Permissions: []string{"g"}}}
+	if err := postgres.SyncRolePermissions(context.Background(), db, catalog, roles); err == nil {
+		t.Fatal("a scoped role holding a global permission must fail")
 	}
 }

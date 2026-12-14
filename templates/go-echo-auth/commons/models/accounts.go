@@ -70,9 +70,16 @@ type FeaturesResponse struct {
 }
 
 type RoleSummary struct {
-	ID   string  `json:"id"`
-	Key  *string `json:"key"`
-	Name string  `json:"name"`
+	ID        string  `json:"id"`
+	Key       *string `json:"key"`
+	Name      string  `json:"name"`
+	ScopeType string  `json:"scope_type"`
+	ScopeID   string  `json:"scope_id"`
+}
+
+type AccessResponse struct {
+	Global []string                       `json:"global"`
+	Scopes map[string]map[string][]string `json:"scopes"`
 }
 
 type RegisterResponse struct {
@@ -83,11 +90,11 @@ type RegisterResponse struct {
 }
 
 type MeResponse struct {
-	ID            string        `json:"id"`
-	Email         string        `json:"email"`
-	FullName      string        `json:"full_name"`
-	EmailVerified bool          `json:"email_verified"`
-	Roles         []RoleSummary `json:"roles"`
-	Permissions   []string      `json:"permissions"`
-	CreatedAt     time.Time     `json:"created_at"`
+	ID            string         `json:"id"`
+	Email         string         `json:"email"`
+	FullName      string         `json:"full_name"`
+	EmailVerified bool           `json:"email_verified"`
+	Roles         []RoleSummary  `json:"roles"`
+	Access        AccessResponse `json:"access"`
+	CreatedAt     time.Time      `json:"created_at"`
 }

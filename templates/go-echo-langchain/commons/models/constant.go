@@ -30,8 +30,8 @@ const (
 	ContextKeyRequestID ContextKey = "request_id"
 	// ContextKeyAccessTokenClaims holds the verified *AccessTokenClaims of the caller
 	ContextKeyAccessTokenClaims ContextKey = "access_token_claims"
-	// ContextKeyPermissionSet holds the caller's PermissionSet, loaded once per request by the permission middlewares
-	ContextKeyPermissionSet ContextKey = "permission_set"
+	// ContextKeyUserAccess holds the caller's *UserAccess, loaded once per request by the permission middlewares
+	ContextKeyUserAccess ContextKey = "user_access"
 )
 
 const (

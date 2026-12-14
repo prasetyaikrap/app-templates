@@ -45,7 +45,7 @@ func newFixture(t *testing.T) *fixture {
 		Logger: configurations.NewSlogLogger(),
 	}
 	tokens := security.NewTokenManagerSecurity(configs)
-	loader := &fakeLoader{access: &models.UserAccess{Permissions: models.NewPermissionSet("a", "b")}}
+	loader := &fakeLoader{access: &models.UserAccess{Global: models.NewPermissionSet("a", "b"), Scopes: map[string]map[string]models.PermissionSet{"workspace": {"w1": models.NewPermissionSet("s")}}}}
 
 	return &fixture{handler: authMiddleware.NewAuthenticationsMiddleware(tokens, loader), tokens: tokens, loader: loader}
 }
@@ -240,12 +240,12 @@ func TestRequirePermissionRejectsSuspendedAndServiceAndUnknownUsers(t *testing.T
 	f := newFixture(t)
 	auth := "Bearer " + f.userToken(t, true)
 
-	f.loader.access = &models.UserAccess{Permissions: models.NewPermissionSet("a"), Suspended: true}
+	f.loader.access = &models.UserAccess{Global: models.NewPermissionSet("a"), Suspended: true}
 	if got := call(t, auth, f.handler.Authenticate, f.handler.RequirePermission("a")); got.status != 403 {
 		t.Errorf("suspended: status = %d, want 403", got.status)
 	}
 
-	f.loader.access = &models.UserAccess{Permissions: models.NewPermissionSet("a")}
+	f.loader.access = &models.UserAccess{Global: models.NewPermissionSet("a")}
 	f.loader.calls.Store(0)
 	if got := call(t, "Bearer "+f.serviceToken(t, "a"), f.handler.Authenticate, f.handler.RequirePermission("a")); got.status != 403 {
 		t.Errorf("service token: status = %d, want 403", got.status)
@@ -270,9 +270,9 @@ func TestPermissionsAreLoadedOncePerRequest(t *testing.T) {
 	f := newFixture(t)
 	e := echo.New()
 	e.HTTPErrorHandler = utils.HttpErrorHandler
-	var seen models.PermissionSet
+	var seen *models.UserAccess
 	e.GET("/x", func(c echo.Context) error {
-		seen, _ = utils.PermissionSetFromContext(c.Request().Context())
+		seen, _ = utils.UserAccessFromContext(c.Request().Context())
 		return c.NoContent(http.StatusOK)
 	}, f.handler.Authenticate, f.handler.RequirePermission("a"), f.handler.RequireAnyPermission("b", "z"), f.handler.RequirePermission("a", "b"))
 
@@ -284,7 +284,56 @@ func TestPermissionsAreLoadedOncePerRequest(t *testing.T) {
 	if rec.Code != 200 || f.loader.calls.Load() != 1 {
 		t.Errorf("status %d, loader calls %d, want 200 and 1", rec.Code, f.loader.calls.Load())
 	}
-	if !seen.Has("a") || !seen.Has("b") {
-		t.Errorf("the permission set must be available to the handler: %v", seen.Keys())
+	if seen == nil || !seen.Global.Has("a") || !seen.Global.Has("b") {
+		t.Errorf("the permission set must be available to the handler: %v", seen)
+	}
+}
+
+func callPath(t *testing.T, path, authorization string, middlewares ...echo.MiddlewareFunc) response {
+	t.Helper()
+
+	e := echo.New()
+	e.HTTPErrorHandler = utils.HttpErrorHandler
+	e.GET("/workspaces/:workspace_id", func(c echo.Context) error { return c.String(http.StatusOK, "ok") }, middlewares...)
+
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Header.Set(echo.HeaderAuthorization, authorization)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+
+	return response{status: rec.Code, header: rec.Header()}
+}
+
+func TestRequireScopedPermission(t *testing.T) {
+	f := newFixture(t)
+	auth := "Bearer " + f.userToken(t, true)
+
+	tests := []struct {
+		name       string
+		path       string
+		middleware echo.MiddlewareFunc
+		want       int
+	}{
+		{"scoped permission in the scope", "/workspaces/w1", f.handler.RequireScopedPermission("workspace", "workspace_id", "s"), 200},
+		{"scoped permission in another scope", "/workspaces/w2", f.handler.RequireScopedPermission("workspace", "workspace_id", "s"), 403},
+		{"unknown scope id denies", "/workspaces/nope", f.handler.RequireScopedPermission("workspace", "workspace_id", "s"), 403},
+		{"other scope type denies", "/workspaces/w1", f.handler.RequireScopedPermission("project", "workspace_id", "s"), 403},
+		{"missing route param denies", "/workspaces/w1", f.handler.RequireScopedPermission("workspace", "other", "s"), 403},
+		{"global permission passes a scoped check", "/workspaces/w2", f.handler.RequireScopedPermission("workspace", "workspace_id", "a"), 200},
+		{"global and scoped together", "/workspaces/w1", f.handler.RequireScopedPermission("workspace", "workspace_id", "a", "s"), 200},
+		{"missing one of several", "/workspaces/w1", f.handler.RequireScopedPermission("workspace", "workspace_id", "s", "z"), 403},
+		{"any scoped: one held", "/workspaces/w1", f.handler.RequireAnyScopedPermission("workspace", "workspace_id", "z", "s"), 200},
+		{"any scoped: none held", "/workspaces/w1", f.handler.RequireAnyScopedPermission("workspace", "workspace_id", "y", "z"), 403},
+		{"no permission required never grants", "/workspaces/w1", f.handler.RequireScopedPermission("workspace", "workspace_id"), 403},
+		{"a scoped permission is not global", "/workspaces/w1", f.handler.RequirePermission("s"), 403},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := callPath(t, tt.path, auth, f.handler.Authenticate, tt.middleware)
+
+			if got.status != tt.want {
+				t.Errorf("status = %d, want %d", got.status, tt.want)
+			}
+		})
 	}
 }

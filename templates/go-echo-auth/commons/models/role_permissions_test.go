@@ -79,3 +79,25 @@ func TestNormalizeEmail(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestUserAccessInMergesGlobalAndScope(t *testing.T) {
+	access := &models.UserAccess{
+		Global: models.NewPermissionSet("g"),
+		Scopes: map[string]map[string]models.PermissionSet{"workspace": {"w1": models.NewPermissionSet("a"), "w2": models.NewPermissionSet("b")}},
+	}
+
+	if got := access.In("workspace", "w1").Keys(); !slices.Equal(got, []string{"a", "g"}) {
+		t.Errorf("w1 = %v", got)
+	}
+	if got := access.In("workspace", "unknown").Keys(); !slices.Equal(got, []string{"g"}) {
+		t.Errorf("unknown id = %v", got)
+	}
+	if got := access.In("other", "w1").Keys(); !slices.Equal(got, []string{"g"}) {
+		t.Errorf("unknown type = %v", got)
+	}
+
+	access.In("workspace", "w1")["x"] = struct{}{}
+	if access.Global.Has("x") {
+		t.Error("In must return a copy")
+	}
+}

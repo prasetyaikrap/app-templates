@@ -53,10 +53,10 @@ func userClaims(c echo.Context) (*models.AccessTokenClaims, error) {
 	return claims, nil
 }
 
-// requirePermissions loads the user's permissions from the database (never from the token) the first time a
-// permission middleware runs in a request, keeps them in the request ctx for the next middlewares and the use
-// cases, and answers 403 when check fails or the user is suspended. It implies RequireUser.
-func (m *AuthenticationsMiddleware) requirePermissions(check func(models.PermissionSet) bool) echo.MiddlewareFunc {
+// requireAccess loads the user's access (global and scoped permissions) from the database (never from the token) the
+// first time a permission middleware runs in a request, keeps it in the request ctx for the next middlewares and the
+// use cases, and answers 403 when check fails or the user is suspended. It implies RequireUser.
+func (m *AuthenticationsMiddleware) requireAccess(check func(*models.UserAccess, echo.Context) bool) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			claims, err := userClaims(c)
@@ -65,9 +65,9 @@ func (m *AuthenticationsMiddleware) requirePermissions(check func(models.Permiss
 			}
 
 			ctx := c.Request().Context()
-			set, loaded := utils.PermissionSetFromContext(ctx)
+			access, loaded := utils.UserAccessFromContext(ctx)
 			if !loaded {
-				access, err := m.access.GetUserAccess(ctx, claims.Subject)
+				access, err = m.access.GetUserAccess(ctx, claims.Subject)
 				if err != nil {
 					if errors.Is(err, models.ErrUserNotFound) {
 						return unauthorized(c, "invalid_token", models.ErrAccessTokenRejected)
@@ -79,11 +79,10 @@ func (m *AuthenticationsMiddleware) requirePermissions(check func(models.Permiss
 					return insufficientScope(c, models.ErrAccountSuspended)
 				}
 
-				set = access.Permissions
-				utils.SetRequestContext(c, utils.WithPermissionSet(ctx, set))
+				utils.SetRequestContext(c, utils.WithUserAccess(ctx, access))
 			}
 
-			if !check(set) {
+			if !check(access, c) {
 				return insufficientScope(c, models.ErrPermissionDenied)
 			}
 

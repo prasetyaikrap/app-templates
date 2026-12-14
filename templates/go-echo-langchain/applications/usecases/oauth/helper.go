@@ -55,7 +55,7 @@ func (u *OAuthUsecase) checkRequiredPermission(ctx context.Context, client *mode
 
 		return err
 	}
-	if !access.Permissions.Has(client.RequiredPermission) {
+	if !access.Global.Has(client.RequiredPermission) {
 		return accessDenied()
 	}
 

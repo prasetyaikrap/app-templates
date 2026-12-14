@@ -77,7 +77,11 @@ func TestValidateSystemRoles(t *testing.T) {
 }
 
 func TestValidateRoleDefinitionsFailures(t *testing.T) {
-	catalog := []models.PermissionDefinition{{Key: "a"}, {Key: "b"}}
+	t.Cleanup(func() { constants.SCOPE_TYPES = []string{} })
+	constants.SCOPE_TYPES = []string{"workspace"}
+
+	catalog := []models.PermissionDefinition{{Key: "a", ScopeType: "global"}, {Key: "b", ScopeType: "global"}}
+	scoped := []models.PermissionDefinition{{Key: "g", ScopeType: "global"}, {Key: "w", ScopeType: "workspace"}}
 
 	tests := []struct {
 		name    string
@@ -85,11 +89,17 @@ func TestValidateRoleDefinitionsFailures(t *testing.T) {
 		roles   []models.SystemRoleDefinition
 		wantErr string
 	}{
-		{"valid", catalog, []models.SystemRoleDefinition{{Key: "r", Name: "R", Permissions: []string{"a", "b"}}}, ""},
-		{"unknown permission", catalog, []models.SystemRoleDefinition{{Key: "r", Name: "R", Permissions: []string{"a", "zzz"}}}, "zzz, which is not in the permission catalog"},
-		{"duplicate catalog key", []models.PermissionDefinition{{Key: "a"}, {Key: "a"}}, nil, "defined twice in the catalog"},
-		{"duplicate role key", catalog, []models.SystemRoleDefinition{{Key: "r", Name: "R1"}, {Key: "r", Name: "R2"}}, "system role r is defined twice"},
-		{"duplicate role name", catalog, []models.SystemRoleDefinition{{Key: "r1", Name: "R"}, {Key: "r2", Name: "R"}}, "is used twice"},
+		{"valid", catalog, []models.SystemRoleDefinition{{Key: "r", Name: "R", ScopeType: "global", Permissions: []string{"a", "b"}}}, ""},
+		{"unknown permission", catalog, []models.SystemRoleDefinition{{Key: "r", Name: "R", ScopeType: "global", Permissions: []string{"a", "zzz"}}}, "zzz, which is not in the permission catalog"},
+		{"duplicate catalog key", []models.PermissionDefinition{{Key: "a", ScopeType: "global"}, {Key: "a", ScopeType: "global"}}, nil, "defined twice in the catalog"},
+		{"duplicate role key", catalog, []models.SystemRoleDefinition{{Key: "r", Name: "R1", ScopeType: "global"}, {Key: "r", Name: "R2", ScopeType: "global"}}, "system role r is defined twice"},
+		{"unknown permission scope type", []models.PermissionDefinition{{Key: "a", ScopeType: "nope"}}, nil, "unknown scope type"},
+		{"unknown role scope type", catalog, []models.SystemRoleDefinition{{Key: "r", Name: "R", ScopeType: "nope"}}, "unknown scope type"},
+		{"global role holds scoped permission", scoped, []models.SystemRoleDefinition{{Key: "r", Name: "R", ScopeType: "global", Permissions: []string{"g", "w"}}}, ""},
+		{"scoped role holds permission of its scope", scoped, []models.SystemRoleDefinition{{Key: "r", Name: "R", ScopeType: "workspace", Permissions: []string{"w"}}}, ""},
+		{"scoped role holds global permission", scoped, []models.SystemRoleDefinition{{Key: "r", Name: "R", ScopeType: "workspace", Permissions: []string{"g"}}}, "narrower than allowed"},
+		{"same key in two scopes", scoped, []models.SystemRoleDefinition{{Key: "r", Name: "R", ScopeType: "global"}, {Key: "r", Name: "R", ScopeType: "workspace"}}, ""},
+		{"duplicate role name", catalog, []models.SystemRoleDefinition{{Key: "r1", Name: "R", ScopeType: "global"}, {Key: "r2", Name: "R", ScopeType: "global"}}, "is used twice"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -105,5 +115,21 @@ func TestValidateRoleDefinitionsFailures(t *testing.T) {
 				t.Fatalf("error %v does not contain %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestEveryTemplateDefinitionIsGlobal(t *testing.T) {
+	for _, permission := range constants.PERMISSION_CATALOG {
+		if permission.ScopeType != constants.SCOPE_GLOBAL {
+			t.Errorf("permission %s scope = %q", permission.Key, permission.ScopeType)
+		}
+	}
+	for _, role := range constants.SYSTEM_ROLES {
+		if role.ScopeType != constants.SCOPE_GLOBAL {
+			t.Errorf("role %s scope = %q", role.Key, role.ScopeType)
+		}
+	}
+	if len(constants.SCOPE_TYPES) != 0 {
+		t.Errorf("the template registers no scope type, got %v", constants.SCOPE_TYPES)
 	}
 }

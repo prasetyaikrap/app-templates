@@ -339,7 +339,7 @@ func TestGetMeAndFeatures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if me.Email != "u@example.com" || me.EmailVerified || len(me.Roles) != 1 || *me.Roles[0].Key != "member" || len(me.Permissions) != 0 {
+	if me.Email != "u@example.com" || me.EmailVerified || len(me.Roles) != 1 || *me.Roles[0].Key != "member" || len(me.Access.Global) != 0 || len(me.Access.Scopes) != 0 || me.Roles[0].ScopeType != "global" || me.Roles[0].ScopeID != "" {
 		t.Errorf("unexpected profile: %+v", me)
 	}
 
@@ -349,8 +349,8 @@ func TestGetMeAndFeatures(t *testing.T) {
 		t.Fatal(err)
 	}
 	me, _ = f.uc.GetMe(userCtx(user, "sid"))
-	if !slices.Equal(me.Permissions, []string{"admin_dashboard_access"}) {
-		t.Errorf("permissions = %v", me.Permissions)
+	if !slices.Equal(me.Access.Global, []string{"admin_dashboard_access"}) || me.Access.Scopes == nil {
+		t.Errorf("access = %+v", me.Access)
 	}
 
 	if features := f.uc.Features(context.Background()); !features.Registration || !features.EmailVerification || !features.PasswordReset {

@@ -112,6 +112,7 @@ A production-ready starter template for building backend REST API services using
         │   ├── rate_limit/          # Per-IP rate limit for the auth endpoints
         │   ├── logger/              # Request/response logging middleware
         │   └── request_context/     # Request ID and per-request timeout
+        ├── ip_extractor/            # Client IP: the TCP peer, X-Forwarded-For only from TRUSTED_PROXIES
         └── validator/               # Custom Echo request validator
 ```
 
@@ -173,6 +174,7 @@ MAILER=log                         # none, log or smtp
 REQUEST_TIMEOUT=30                 # Seconds; deadline for each request (0 disables)
 SHUTDOWN_TIMEOUT=10                # Seconds to wait for in-flight requests on shutdown
 SERVER_READ_HEADER_TIMEOUT=10      # Seconds to receive request headers (slowloris protection)
+TRUSTED_PROXIES=                   # Reverse proxies (CIDRs/IPs) whose X-Forwarded-For is trusted; empty trusts none
 REQUEST_BODY_LIMIT=10M             # Max request body size (413 when exceeded); 0 disables it
 # Optional connection timeouts, disabled unless set: SERVER_READ_TIMEOUT, SERVER_WRITE_TIMEOUT, SERVER_IDLE_TIMEOUT
 
@@ -273,7 +275,7 @@ swag init
 | POST | `/auth/verify-email/resend` | Send the verification email again | Bearer user token |
 | POST | `/auth/password/forgot`, `/auth/password/reset` | Password reset by email | None |
 | GET | `/auth/features` | Tells a frontend whether email flows are on | None |
-| GET | `/auth/me` | Current user, roles and permissions | Bearer user token |
+| GET | `/auth/me` | Current user, roles and `access` (global and scoped permissions) | Bearer user token |
 | PUT | `/auth/me/password` | Change password | Bearer user token |
 | DELETE | `/auth/me/sessions` | Log out everywhere | Bearer user token |
 | * | `/admin/users...`, `/admin/roles...`, `/admin/permissions` | Users and roles administration | Bearer + permission (see below) |
@@ -343,6 +345,19 @@ The permission catalog and the system roles live in code (`commons/constants/rol
 | `GET /admin/permissions`, `GET /admin/roles[/:id]` | `rbac_access` |
 | `POST`, `PATCH`, `DELETE /admin/roles` | `rbac_create`, `rbac_modify`, `rbac_delete` |
 
+#### Scoped roles
+
+Roles can also be granted inside one resource (a workspace, a project, ...). The template registers no scope type, so `access.scopes` is `{}` until you add one to `SCOPE_TYPES` in `commons/constants/role_permissions.go`; a scope id is an opaque string your project owns. A permission has a `ScopeType` (`global` = global roles only, `T` = global roles and roles of scope `T`), a role has a `ScopeType` (default `global`), and a role is given to a user with `PUT /admin/users/:id/roles` and `{"scope_type": "workspace", "scope_id": "w1", "role_ids": [...]}`, which replaces the roles of that one scope only (`[]` removes the user from it). Protect a route with `authMw.RequireScopedPermission("workspace", "workspace_id", "permission_key")`: it checks the global permissions plus the ones in the scope named by the route param. `GET /auth/me` returns:
+
+```json
+"access": {
+  "global": ["user_management_access"],
+  "scopes": { "workspace": { "w1": ["workspace_read"] } }
+}
+```
+
+Effective permissions inside a scope are `global` plus `scopes[type][id]`. See `instruction.md` ("Scoped RBAC") for the full rules.
+
 The last active admin cannot be demoted or suspended while no active superadmin exists, so the app can never lock itself out.
 
 ### Break-glass superadmin
@@ -355,7 +370,7 @@ The last active admin cannot be demoted or suspended while no active superadmin 
 
 ### Rate limit
 
-`/oauth/authorize`, `/oauth/token`, `/auth/register` and the email endpoints share one per-IP limit (`AUTH_RATE_LIMIT_PER_MINUTE`, default 10, `AUTH_RATE_LIMIT_BURST`, default 5; `0` disables it), answered with `429` and `Retry-After`. It is kept in memory **per instance**, so with N replicas the real limit is N times higher; put a limiter in front of it for a hard guarantee. The client IP is `c.RealIP()`: behind a proxy, configure Echo's `IPExtractor` or every request shares the proxy's address.
+`/oauth/authorize`, `/oauth/token`, `/auth/register` and the email endpoints share one per-IP limit (`AUTH_RATE_LIMIT_PER_MINUTE`, default 10, `AUTH_RATE_LIMIT_BURST`, default 5; `0` disables it), answered with `429` and `Retry-After`. It is kept in memory **per instance**, so with N replicas the real limit is N times higher; put a limiter in front of it for a hard guarantee. The client IP is the direct peer's address, and `X-Forwarded-For` is ignored unless the peer is listed in `TRUSTED_PROXIES` (comma-separated CIDRs or IPs, empty by default). Behind a reverse proxy, or when a server such as the TanStack admin calls the API, set it to the proxy's address; otherwise every request shares the proxy's IP, and a client cannot spoof its own IP through the header either way.
 
 
 ## Context and Request Tracing

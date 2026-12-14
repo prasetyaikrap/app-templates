@@ -54,6 +54,7 @@ bin/
 tmp/
 # Log files
 log/
+!infrastructures/mailers/log/
 
 # Generated files
 # For Go Swag (OpenAPI documentation generator)

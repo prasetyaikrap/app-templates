@@ -33,13 +33,13 @@ func AccessTokenClaimsFromContext(ctx context.Context) (*models.AccessTokenClaim
 	return claims, ok && claims != nil
 }
 
-func WithPermissionSet(ctx context.Context, permissions models.PermissionSet) context.Context {
-	return context.WithValue(ctx, models.ContextKeyPermissionSet, permissions)
+func WithUserAccess(ctx context.Context, access *models.UserAccess) context.Context {
+	return context.WithValue(ctx, models.ContextKeyUserAccess, access)
 }
 
-// PermissionSetFromContext returns the caller's permissions, loaded by RequirePermission or RequireAnyPermission.
+// UserAccessFromContext returns the caller's global and scoped permissions, loaded by the permission middlewares.
 // ok is false on routes that do not use them
-func PermissionSetFromContext(ctx context.Context) (models.PermissionSet, bool) {
-	permissions, ok := ctx.Value(models.ContextKeyPermissionSet).(models.PermissionSet)
-	return permissions, ok && permissions != nil
+func UserAccessFromContext(ctx context.Context) (*models.UserAccess, bool) {
+	access, ok := ctx.Value(models.ContextKeyUserAccess).(*models.UserAccess)
+	return access, ok && access != nil
 }

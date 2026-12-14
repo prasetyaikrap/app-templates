@@ -1,4 +1,19 @@
 definitions:
+  models.AccessResponse:
+    properties:
+      global:
+        items:
+          type: string
+        type: array
+      scopes:
+        additionalProperties:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          type: object
+        type: object
+    type: object
   models.AdminPasswordResetRequest:
     properties:
       client_id:
@@ -22,8 +37,13 @@ definitions:
       role_ids:
         items:
           type: string
-        minItems: 1
         type: array
+      scope_id:
+        maxLength: 100
+        type: string
+      scope_type:
+        maxLength: 50
+        type: string
     required:
     - id
     - role_ids
@@ -85,6 +105,9 @@ definitions:
         items:
           type: string
         type: array
+      scope_type:
+        maxLength: 50
+        type: string
     required:
     - name
     type: object
@@ -110,6 +133,8 @@ definitions:
     type: object
   models.MeResponse:
     properties:
+      access:
+        $ref: '#/definitions/models.AccessResponse'
       created_at:
         type: string
       email:
@@ -120,10 +145,6 @@ definitions:
         type: string
       id:
         type: string
-      permissions:
-        items:
-          type: string
-        type: array
       roles:
         items:
           $ref: '#/definitions/models.RoleSummary'
@@ -175,6 +196,8 @@ definitions:
       name:
         type: string
       resource:
+        type: string
+      scope_type:
         type: string
       sort_order:
         type: integer
@@ -248,6 +271,8 @@ definitions:
         items:
           type: string
         type: array
+      scope_type:
+        type: string
       updated_at:
         type: string
     type: object
@@ -258,6 +283,10 @@ definitions:
       key:
         type: string
       name:
+        type: string
+      scope_id:
+        type: string
+      scope_type:
         type: string
     type: object
   models.TokenResponse:
@@ -369,7 +398,13 @@ paths:
       - Admin
   /admin/roles:
     get:
-      description: Needs rbac_access.
+      description: Needs rbac_access. The optional scope_type query filters by scope
+        type (global or a registered one).
+      parameters:
+      - description: Only roles of this scope type
+        in: query
+        name: scope_type
+        type: string
       produces:
       - application/json
       responses:
@@ -384,6 +419,10 @@ paths:
                     $ref: '#/definitions/models.RoleResponse'
                   type: array
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/utils.ErrorResponseConfig'
       security:
       - BearerAuth: []
       summary: List roles
@@ -392,7 +431,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Needs rbac_create. The caller can only grant permissions they hold.
+      description: Needs rbac_create. scope_type defaults to global and must be registered.
+        The caller can only grant permissions they hold, and they must fit the scope
+        type.
       parameters:
       - description: Role
         in: body
@@ -676,15 +717,19 @@ paths:
     put:
       consumes:
       - application/json
-      description: Needs user_management_assign_role, and the caller must hold every
-        permission of each role added or removed. The superadmin role is never assignable.
+      description: Replaces the roles of the user inside one scope. scope_type defaults
+        to global (empty scope_id, at least one role); a scoped call needs scope_id,
+        every role must have that scope_type, and an empty role_ids removes the user
+        from the scope. Needs user_management_assign_role, and the caller must hold
+        every permission of each role added or removed in the global permissions plus
+        that scope. The superadmin role is never assignable.
       parameters:
       - description: User ID
         in: path
         name: id
         required: true
         type: string
-      - description: The user's new role IDs
+      - description: The scope and the user's new role IDs in it
         in: body
         name: request
         required: true

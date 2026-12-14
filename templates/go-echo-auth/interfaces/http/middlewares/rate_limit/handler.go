@@ -15,8 +15,9 @@ import (
 
 // NewRateLimitMiddleware limits each client IP to AUTH_RATE_LIMIT_PER_MINUTE requests a minute with a burst of
 // AUTH_RATE_LIMIT_BURST, answering 429 with a Retry-After header beyond that. The counters live in memory, so the
-// limit is per instance. A limit of 0 disables it. The IP is c.RealIP(); behind a proxy configure Echo's IPExtractor
-// so it is the client's IP and not the proxy's.
+// limit is per instance. A limit of 0 disables it. The IP is c.RealIP(), which follows Echo's IPExtractor set in
+// main.go: the TCP peer, or the client behind the proxies listed in TRUSTED_PROXIES. X-Forwarded-For from any other
+// peer is ignored, so a client cannot dodge the limit by spoofing it.
 func NewRateLimitMiddleware(configs *configurations.Configs) echo.MiddlewareFunc {
 	config := configs.Envs.RateLimit
 	if config.PerMinute <= 0 {

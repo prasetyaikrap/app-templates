@@ -14,6 +14,10 @@ var (
 	ErrRoleNameEmpty            = errors.New("name must not be empty")
 	ErrGrantOnlyHeldPermissions = errors.New("you can only grant permissions you hold yourself")
 	ErrRoleChangeNotPermitted   = errors.New("you cannot assign or remove a role unless you hold all of its permissions")
+	ErrScopeIDRequired          = errors.New("scope_id is required for a scoped role")
+	ErrScopeIDNotAllowed        = errors.New("scope_id must be empty for global roles")
+	ErrRolesRequired            = errors.New("role_ids must hold at least one role for the global scope")
+	ErrRoleScopeTypeMismatch    = errors.New("every role must belong to the scope_type of the request")
 )
 
 type AdminUserResponse struct {
@@ -44,7 +48,9 @@ type AdminUpdateUserRequest struct {
 
 type AdminReplaceRolesRequest struct {
 	AdminUserParam
-	RoleIDs []string `json:"role_ids" validate:"required,min=1,dive,required"`
+	ScopeType string   `json:"scope_type" validate:"max=50"`
+	ScopeID   string   `json:"scope_id" validate:"max=100"`
+	RoleIDs   []string `json:"role_ids" validate:"dive,required"`
 }
 
 type AdminPasswordResetRequest struct {
@@ -65,6 +71,7 @@ type PermissionGroup struct {
 type RoleResponse struct {
 	ID          string    `json:"id"`
 	Key         *string   `json:"key"`
+	ScopeType   string    `json:"scope_type"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	IsSystem    bool      `json:"is_system"`
@@ -77,7 +84,12 @@ type RoleParam struct {
 	ID string `param:"id" validate:"required"`
 }
 
+type ListRolesRequest struct {
+	ScopeType string `query:"scope_type" validate:"max=50"`
+}
+
 type CreateRoleRequest struct {
+	ScopeType   string   `json:"scope_type" validate:"max=50"`
 	Name        string   `json:"name" validate:"required,min=1,max=100"`
 	Description string   `json:"description" validate:"max=1000"`
 	Permissions []string `json:"permissions"`

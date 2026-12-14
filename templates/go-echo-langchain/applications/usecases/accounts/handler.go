@@ -216,7 +216,7 @@ func (u *AccountsUsecase) Features(ctx context.Context) models.FeaturesResponse 
 	}
 }
 
-// GetMe returns the logged-in user's profile with their roles and effective permission keys.
+// GetMe returns the logged-in user's profile with their roles and their access: the global permission keys and the ones of each scope.
 func (u *AccountsUsecase) GetMe(ctx context.Context) (*models.MeResponse, error) {
 	claims, err := u.userClaims(ctx)
 	if err != nil {
@@ -232,14 +232,7 @@ func (u *AccountsUsecase) GetMe(ctx context.Context) (*models.MeResponse, error)
 		return nil, err
 	}
 
-	permissions := models.PermissionSet{}
-	summaries := make([]models.RoleSummary, 0, len(roles))
-	for _, role := range roles {
-		summaries = append(summaries, models.RoleSummary{ID: role.ID, Key: role.Key, Name: role.Name})
-		for _, permission := range role.Permissions {
-			permissions[permission.PermissionKey] = struct{}{}
-		}
-	}
+	summaries, access := summarizeRoles(roles)
 
 	return &models.MeResponse{
 		ID:            user.ID,
@@ -247,7 +240,7 @@ func (u *AccountsUsecase) GetMe(ctx context.Context) (*models.MeResponse, error)
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerifiedAt != nil,
 		Roles:         summaries,
-		Permissions:   permissions.Keys(),
+		Access:        access,
 		CreatedAt:     user.CreatedAt,
 	}, nil
 }

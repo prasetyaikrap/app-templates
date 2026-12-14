@@ -54,9 +54,16 @@ func (u *AdminUsecase) ListPermissions(ctx context.Context) ([]models.Permission
 	return groups, nil
 }
 
-// ListRoles returns every role, system roles first.
-func (u *AdminUsecase) ListRoles(ctx context.Context) ([]models.RoleResponse, error) {
-	roles, err := u.rolesRepo.ListRoles(ctx)
+// ListRoles returns the roles of one scope type, system roles first. An empty scopeType returns every role, an
+// unregistered one is refused with 400.
+func (u *AdminUsecase) ListRoles(ctx context.Context, scopeType string) ([]models.RoleResponse, error) {
+	if scopeType != "" {
+		if err := requireKnownScopeType(scopeType); err != nil {
+			return nil, err
+		}
+	}
+
+	roles, err := u.rolesRepo.ListRoles(ctx, scopeType)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +88,8 @@ func (u *AdminUsecase) GetRole(ctx context.Context, roleID string) (*models.Role
 }
 
 // CreateRole creates a custom role. The caller can only grant permissions they hold themselves, so creating a role
-// is never a way to gain permissions. Unknown permissions are refused with 400 and a taken name with 409.
+// is never a way to gain permissions. scope_type defaults to global and must be registered. Unknown permissions and
+// permissions that do not fit the scope type are refused with 400 and a taken name with 409.
 func (u *AdminUsecase) CreateRole(ctx context.Context, req models.CreateRoleRequest) (*models.RoleResponse, error) {
 	current, err := currentActor(ctx)
 	if err != nil {
@@ -92,7 +100,14 @@ func (u *AdminUsecase) CreateRole(ctx context.Context, req models.CreateRoleRequ
 	if name == "" {
 		return nil, utils.NewClientError(models.ErrRoleNameRequired)
 	}
-	keys, err := u.validPermissionKeys(ctx, req.Permissions)
+	scopeType := req.ScopeType
+	if scopeType == "" {
+		scopeType = constants.SCOPE_GLOBAL
+	}
+	if err := requireKnownScopeType(scopeType); err != nil {
+		return nil, err
+	}
+	keys, err := u.validPermissionKeys(ctx, scopeType, req.Permissions)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +115,7 @@ func (u *AdminUsecase) CreateRole(ctx context.Context, req models.CreateRoleRequ
 		return nil, forbiddenError(models.ErrGrantOnlyHeldPermissions)
 	}
 
-	role := &models.Role{Name: name, Description: req.Description, CreatedBy: &current.ID, UpdatedBy: &current.ID}
+	role := &models.Role{ScopeType: scopeType, Name: name, Description: req.Description, CreatedBy: &current.ID, UpdatedBy: &current.ID}
 	if err := u.rolesRepo.CreateRole(ctx, role, keys); err != nil {
 		return nil, u.mapRoleError(err)
 	}
@@ -138,7 +153,7 @@ func (u *AdminUsecase) UpdateRole(ctx context.Context, req models.UpdateRoleRequ
 
 	var keys *[]string
 	if req.Permissions != nil {
-		valid, err := u.validPermissionKeys(ctx, *req.Permissions)
+		valid, err := u.validPermissionKeys(ctx, role.ScopeType, *req.Permissions)
 		if err != nil {
 			return nil, err
 		}
@@ -256,10 +271,13 @@ func (u *AdminUsecase) UpdateUser(ctx context.Context, req models.AdminUpdateUse
 	return u.GetUser(ctx, user.ID)
 }
 
-// ReplaceUserRoles makes the given roles the user's role set. The caller must hold every permission of each role
-// they add or remove, so nobody can hand out or take away more than they have: an admin can appoint admins and
-// editors, an editor can appoint nobody. The superadmin role is never assignable, the last active admin cannot lose
-// the admin role, and the env-managed account is refused.
+// ReplaceUserRoles makes the given roles the user's role set inside one scope (scope_type defaults to global, which
+// needs an empty scope_id and at least one role; a scoped call needs a scope_id and may send no role to remove the
+// user from the scope). Every role must have the request's scope type, and roles in other scopes are untouched. The
+// caller must hold every permission of each role they add or remove in the global permissions plus that scope, so
+// nobody can hand out or take away more than they have: an admin can appoint admins and editors, an editor can
+// appoint nobody. The superadmin role is never assignable, the last active admin cannot lose the admin role, and the
+// env-managed account is refused.
 func (u *AdminUsecase) ReplaceUserRoles(ctx context.Context, req models.AdminReplaceRolesRequest) (*models.AdminUserResponse, error) {
 	current, err := currentActor(ctx)
 	if err != nil {
@@ -268,6 +286,23 @@ func (u *AdminUsecase) ReplaceUserRoles(ctx context.Context, req models.AdminRep
 	user, err := u.loadManagedUser(ctx, req.ID)
 	if err != nil {
 		return nil, err
+	}
+
+	scopeType := req.ScopeType
+	if scopeType == "" {
+		scopeType = constants.SCOPE_GLOBAL
+	}
+	if err := requireKnownScopeType(scopeType); err != nil {
+		return nil, err
+	}
+	isGlobal := scopeType == constants.SCOPE_GLOBAL
+	switch {
+	case isGlobal && req.ScopeID != "":
+		return nil, utils.NewClientError(models.ErrScopeIDNotAllowed)
+	case !isGlobal && req.ScopeID == "":
+		return nil, utils.NewClientError(models.ErrScopeIDRequired)
+	case isGlobal && len(req.RoleIDs) == 0:
+		return nil, utils.NewClientError(models.ErrRolesRequired)
 	}
 
 	roleIDs := slices.Compact(slices.Sorted(slices.Values(req.RoleIDs)))
@@ -282,39 +317,46 @@ func (u *AdminUsecase) ReplaceUserRoles(ctx context.Context, req models.AdminRep
 		if role.Key != nil && *role.Key == constants.ROLE_SUPERADMIN {
 			return nil, forbiddenError(models.ErrSuperadminNotAssignable)
 		}
+		if role.ScopeType != scopeType {
+			return nil, utils.NewClientError(models.ErrRoleScopeTypeMismatch)
+		}
 	}
 
-	currentRoles, err := u.rolesRepo.GetUserRoles(ctx, user.ID)
+	allRoles, err := u.rolesRepo.GetUserRoles(ctx, user.ID)
 	if err != nil {
 		return nil, err
 	}
+	currentRoles := slices.DeleteFunc(slices.Clone(allRoles), func(held models.UserRoleAssignment) bool {
+		return held.ScopeType != scopeType || held.ScopeID != req.ScopeID
+	})
 
 	var changed []models.Role
 	var removed []models.Role
 	for _, role := range newRoles {
-		if !slices.ContainsFunc(currentRoles, func(held models.Role) bool { return held.ID == role.ID }) {
+		if !slices.ContainsFunc(currentRoles, func(held models.UserRoleAssignment) bool { return held.ID == role.ID }) {
 			changed = append(changed, role)
 		}
 	}
-	for _, role := range currentRoles {
-		if !slices.ContainsFunc(newRoles, func(kept models.Role) bool { return kept.ID == role.ID }) {
-			changed = append(changed, role)
-			removed = append(removed, role)
+	for _, held := range currentRoles {
+		if !slices.ContainsFunc(newRoles, func(kept models.Role) bool { return kept.ID == held.ID }) {
+			changed = append(changed, held.Role)
+			removed = append(removed, held.Role)
 		}
 	}
 
+	effective := current.Access.In(scopeType, req.ScopeID)
 	for _, role := range changed {
-		if !holdsAll(current.Permissions, permissionKeys(role)) {
+		if !holdsAll(effective, permissionKeys(role)) {
 			return nil, forbiddenError(fmt.Errorf("%w: %s", models.ErrRoleChangeNotPermitted, role.Name))
 		}
 	}
 	if slices.ContainsFunc(removed, func(role models.Role) bool { return role.Key != nil && *role.Key == constants.ROLE_ADMIN }) {
-		if err := u.ensureNotLastAdmin(ctx, user, currentRoles); err != nil {
+		if err := u.ensureNotLastAdmin(ctx, user, allRoles); err != nil {
 			return nil, err
 		}
 	}
 
-	if err := u.rolesRepo.ReplaceUserRoles(ctx, user.ID, roleIDs, &current.ID); err != nil {
+	if err := u.rolesRepo.ReplaceUserRoles(ctx, user.ID, scopeType, req.ScopeID, roleIDs, &current.ID); err != nil {
 		return nil, err
 	}
 

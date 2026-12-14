@@ -22,6 +22,7 @@ type Permission struct {
 	Key         string    `json:"key" gorm:"type:varchar(100);primaryKey;not null"`
 	Resource    string    `json:"resource" gorm:"type:varchar(50);not null"`
 	Category    string    `json:"category" gorm:"type:varchar(50);not null"`
+	ScopeType   string    `json:"scope_type" gorm:"type:varchar(50);not null;default:'global'"`
 	Name        string    `json:"name" gorm:"type:varchar(100);not null"`
 	Description string    `json:"description" gorm:"type:text"`
 	SortOrder   int       `json:"sort_order" gorm:"type:integer;not null;default:0"`
@@ -35,8 +36,9 @@ func (Permission) TableName() string {
 
 type Role struct {
 	ID          string    `json:"id" gorm:"type:uuid;default:uuidv7();primaryKey;not null;unique"`
-	Key         *string   `json:"key" gorm:"type:varchar(100);uniqueIndex"`
-	Name        string    `json:"name" gorm:"type:varchar(100);not null;uniqueIndex"`
+	ScopeType   string    `json:"scope_type" gorm:"type:varchar(50);not null;default:'global';uniqueIndex:idx_roles_scope_key,priority:1;uniqueIndex:idx_roles_scope_name,priority:1"`
+	Key         *string   `json:"key" gorm:"type:varchar(100);uniqueIndex:idx_roles_scope_key,priority:2"`
+	Name        string    `json:"name" gorm:"type:varchar(100);not null;uniqueIndex:idx_roles_scope_name,priority:2"`
 	Description string    `json:"description" gorm:"type:text"`
 	IsSystem    bool      `json:"is_system" gorm:"type:bool;not null;default:false"`
 	CreatedBy   *string   `json:"created_by" gorm:"type:uuid"`
@@ -66,6 +68,7 @@ func (RolePermission) TableName() string {
 type UserRole struct {
 	UserID    string    `json:"user_id" gorm:"type:uuid;primaryKey;not null"`
 	RoleID    string    `json:"role_id" gorm:"type:uuid;primaryKey;not null;index"`
+	ScopeID   string    `json:"scope_id" gorm:"type:varchar(100);primaryKey;not null;default:''"`
 	CreatedBy *string   `json:"created_by" gorm:"type:uuid"`
 	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime;type:timestamptz;not null"`
 

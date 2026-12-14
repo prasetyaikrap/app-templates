@@ -112,13 +112,13 @@ func (h *AdminHandler) UpdateUser(c echo.Context) error {
 
 // ReplaceUserRoles godoc
 // @Summary Replace a user's roles
-// @Description Needs user_management_assign_role, and the caller must hold every permission of each role added or removed. The superadmin role is never assignable.
+// @Description Replaces the roles of the user inside one scope. scope_type defaults to global (empty scope_id, at least one role); a scoped call needs scope_id, every role must have that scope_type, and an empty role_ids removes the user from the scope. Needs user_management_assign_role, and the caller must hold every permission of each role added or removed in the global permissions plus that scope. The superadmin role is never assignable.
 // @Tags Admin
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "User ID"
-// @Param request body models.AdminReplaceRolesRequest true "The user's new role IDs"
+// @Param request body models.AdminReplaceRolesRequest true "The scope and the user's new role IDs in it"
 // @Success 200 {object} utils.SuccessResponseConfig{data=models.AdminUserResponse}
 // @Failure 403 {object} utils.ErrorResponseConfig
 // @Failure 409 {object} utils.ErrorResponseConfig
@@ -206,14 +206,21 @@ func (h *AdminHandler) ListPermissions(c echo.Context) error {
 
 // ListRoles godoc
 // @Summary List roles
-// @Description Needs rbac_access.
+// @Description Needs rbac_access. The optional scope_type query filters by scope type (global or a registered one).
 // @Tags Admin
 // @Produce json
 // @Security BearerAuth
+// @Param scope_type query string false "Only roles of this scope type"
 // @Success 200 {object} utils.SuccessResponseConfig{data=[]models.RoleResponse}
+// @Failure 400 {object} utils.ErrorResponseConfig
 // @Router /admin/roles [get]
 func (h *AdminHandler) ListRoles(c echo.Context) error {
-	roles, err := h.adminUsecase.ListRoles(c.Request().Context())
+	var req models.ListRolesRequest
+	if err := bindAndValidate(c, &req); err != nil {
+		return utils.ErrorResponse(c, err)
+	}
+
+	roles, err := h.adminUsecase.ListRoles(c.Request().Context(), req.ScopeType)
 	if err != nil {
 		return utils.ErrorResponse(c, err)
 	}
@@ -247,7 +254,7 @@ func (h *AdminHandler) GetRole(c echo.Context) error {
 
 // CreateRole godoc
 // @Summary Create a custom role
-// @Description Needs rbac_create. The caller can only grant permissions they hold.
+// @Description Needs rbac_create. scope_type defaults to global and must be registered. The caller can only grant permissions they hold, and they must fit the scope type.
 // @Tags Admin
 // @Accept json
 // @Produce json

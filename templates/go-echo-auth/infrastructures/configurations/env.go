@@ -34,6 +34,7 @@ func GetENVConfig() *models.ENVConfig {
 			ServerWriteTimeout: time.Duration(GetEnvInt("SERVER_WRITE_TIMEOUT", false, 0)) * time.Second,
 			ServerIdleTimeout: time.Duration(GetEnvInt("SERVER_IDLE_TIMEOUT", false, 0)) * time.Second,
 			RequestBodyLimit: GetEnv("REQUEST_BODY_LIMIT", false, "10M"),
+			TrustedProxies: GetEnvList("TRUSTED_PROXIES"),
 			CORSConfig: middleware.CORSConfig{
 				AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete},
 				AllowHeaders:     []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAuthorization, models.XClientVersionHeader, echo.HeaderXRequestID},
@@ -239,6 +240,19 @@ func GetEnv(key string, required bool, defaultValue string) string {
 
 // GetEnvInt reads a non-negative integer. A missing or empty variable uses defaultValue,
 // while an explicit "0" is kept as 0 (used by many settings to mean "disabled" or "no limit")
+// GetEnvList reads a comma-separated variable into a list. Entries are trimmed and empty ones dropped, so a missing
+// or empty variable gives an empty list.
+func GetEnvList(key string) []string {
+	var items []string
+	for _, item := range strings.Split(os.Getenv(key), ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
+		}
+	}
+
+	return items
+}
+
 func GetEnvInt(key string, required bool, defaultValue int) int {
 	value := strings.TrimSpace(os.Getenv(key))
 	if value == "" {

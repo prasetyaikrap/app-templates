@@ -223,3 +223,39 @@ func buildActionLink(baseURL, token string) (string, error) {
 
 	return parsed.String(), nil
 }
+
+// summarizeRoles turns the roles of a user into the response summaries and the access contract: the permission keys
+// of global roles under global, the ones of scoped roles under scopes[scope type][scope id]. Keys are sorted and
+// the lists and maps are never nil.
+func summarizeRoles(assignments []models.UserRoleAssignment) ([]models.RoleSummary, models.AccessResponse) {
+	summaries := make([]models.RoleSummary, 0, len(assignments))
+	global := models.PermissionSet{}
+	scoped := map[string]map[string]models.PermissionSet{}
+	for _, assignment := range assignments {
+		summaries = append(summaries, models.RoleSummary{ID: assignment.ID, Key: assignment.Key, Name: assignment.Name, ScopeType: assignment.ScopeType, ScopeID: assignment.ScopeID})
+
+		target := global
+		if assignment.ScopeType != constants.SCOPE_GLOBAL {
+			if scoped[assignment.ScopeType] == nil {
+				scoped[assignment.ScopeType] = map[string]models.PermissionSet{}
+			}
+			if scoped[assignment.ScopeType][assignment.ScopeID] == nil {
+				scoped[assignment.ScopeType][assignment.ScopeID] = models.PermissionSet{}
+			}
+			target = scoped[assignment.ScopeType][assignment.ScopeID]
+		}
+		for _, permission := range assignment.Permissions {
+			target[permission.PermissionKey] = struct{}{}
+		}
+	}
+
+	access := models.AccessResponse{Global: global.Keys(), Scopes: map[string]map[string][]string{}}
+	for scopeType, ids := range scoped {
+		access.Scopes[scopeType] = map[string][]string{}
+		for scopeID, set := range ids {
+			access.Scopes[scopeType][scopeID] = set.Keys()
+		}
+	}
+
+	return summaries, access
+}

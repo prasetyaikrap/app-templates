@@ -133,7 +133,7 @@ func actorCtx(userID string, permissions ...string) context.Context {
 	claims.Subject = userID
 	ctx := utils.WithAccessTokenClaims(context.Background(), claims)
 
-	return utils.WithPermissionSet(ctx, models.NewPermissionSet(permissions...))
+	return utils.WithUserAccess(ctx, &models.UserAccess{Global: models.NewPermissionSet(permissions...)})
 }
 
 func allPermissions() []string {
@@ -487,4 +487,8 @@ func TestActorIsRequired(t *testing.T) {
 	if statusOf(t, err) != 403 {
 		t.Errorf("no actor: %v", err)
 	}
+}
+
+func withAccess(ctx context.Context, access *models.UserAccess) context.Context {
+	return utils.WithUserAccess(ctx, access)
 }

@@ -15,6 +15,7 @@ type actor struct {
 	ID          string
 	ClientID    string
 	Permissions models.PermissionSet
+	Access      *models.UserAccess
 }
 
 // currentActor returns the admin making the request: the user from the token and the permissions the permission
@@ -24,12 +25,12 @@ func currentActor(ctx context.Context) (*actor, error) {
 	if !ok || claims.IsService() {
 		return nil, utils.NewAuthorizationError(models.ErrEndpointForUsers)
 	}
-	permissions, ok := utils.PermissionSetFromContext(ctx)
+	access, ok := utils.UserAccessFromContext(ctx)
 	if !ok {
 		return nil, utils.NewAuthorizationError(models.ErrPermissionsNotLoaded)
 	}
 
-	return &actor{ID: claims.Subject, ClientID: claims.ClientID, Permissions: permissions}, nil
+	return &actor{ID: claims.Subject, ClientID: claims.ClientID, Permissions: access.Global, Access: access}, nil
 }
 
 // holdsAll reports whether the set holds every permission. Unlike PermissionSet.HasAll it is true for an empty list,
@@ -93,6 +94,7 @@ func toRoleResponse(role models.Role) models.RoleResponse {
 	return models.RoleResponse{
 		ID:          role.ID,
 		Key:         role.Key,
+		ScopeType:   role.ScopeType,
 		Name:        role.Name,
 		Description: role.Description,
 		IsSystem:    role.IsSystem,
@@ -102,21 +104,27 @@ func toRoleResponse(role models.Role) models.RoleResponse {
 	}
 }
 
-// validPermissionKeys removes duplicates and fails with 400 when a key is not in the permission catalog.
-func (u *AdminUsecase) validPermissionKeys(ctx context.Context, keys []string) ([]string, error) {
+// validPermissionKeys removes duplicates and fails with 400 when a key is not in the permission catalog or is
+// narrower than the role's scope type allows: a global permission fits global roles only, a permission of scope
+// type T fits global roles and roles of T.
+func (u *AdminUsecase) validPermissionKeys(ctx context.Context, roleScopeType string, keys []string) ([]string, error) {
 	permissions, err := u.rolesRepo.ListPermissions(ctx)
 	if err != nil {
 		return nil, err
 	}
-	known := make(map[string]struct{}, len(permissions))
+	known := make(map[string]string, len(permissions))
 	for _, permission := range permissions {
-		known[permission.Key] = struct{}{}
+		known[permission.Key] = permission.ScopeType
 	}
 
 	unique := make([]string, 0, len(keys))
 	for _, key := range keys {
-		if _, ok := known[key]; !ok {
+		permissionScope, ok := known[key]
+		if !ok {
 			return nil, utils.NewClientError(fmt.Errorf("%w: %s", models.ErrUnknownPermission, key))
+		}
+		if roleScopeType != constants.SCOPE_GLOBAL && permissionScope != roleScopeType {
+			return nil, utils.NewClientError(fmt.Errorf("%w: %s (%s) in a %s role", models.ErrPermissionScopeMismatch, key, permissionScope, roleScopeType))
 		}
 		if !slices.Contains(unique, key) {
 			unique = append(unique, key)
@@ -124,6 +132,22 @@ func (u *AdminUsecase) validPermissionKeys(ctx context.Context, keys []string) (
 	}
 
 	return unique, nil
+}
+
+// requireKnownScopeType fails with 400 when the scope type is neither global nor registered.
+func requireKnownScopeType(scopeType string) error {
+	if !constants.IsKnownScopeType(scopeType) {
+		return utils.NewClientError(fmt.Errorf("%w: %q", models.ErrUnknownScopeType, scopeType))
+	}
+
+	return nil
+}
+
+// globalAssignments keeps the global roles of a user, the only ones the last-admin and superadmin rules look at.
+func globalAssignments(assignments []models.UserRoleAssignment) []models.UserRoleAssignment {
+	return slices.DeleteFunc(slices.Clone(assignments), func(a models.UserRoleAssignment) bool {
+		return a.ScopeType != constants.SCOPE_GLOBAL || a.ScopeID != ""
+	})
 }
 
 func (u *AdminUsecase) toUserResponse(ctx context.Context, user models.User) (*models.AdminUserResponse, error) {
@@ -134,7 +158,7 @@ func (u *AdminUsecase) toUserResponse(ctx context.Context, user models.User) (*m
 
 	summaries := make([]models.RoleSummary, 0, len(roles))
 	for _, role := range roles {
-		summaries = append(summaries, models.RoleSummary{ID: role.ID, Key: role.Key, Name: role.Name})
+		summaries = append(summaries, models.RoleSummary{ID: role.ID, Key: role.Key, Name: role.Name, ScopeType: role.ScopeType, ScopeID: role.ScopeID})
 	}
 
 	return &models.AdminUserResponse{
@@ -166,12 +190,12 @@ func (u *AdminUsecase) loadManagedUser(ctx context.Context, userID string) (*mod
 
 // ensureNotLastAdmin refuses (409) a change that would remove the admin role from, or suspend, the last active user
 // holding it while no active superadmin exists, so the app can never end up with nobody able to administer it.
-func (u *AdminUsecase) ensureNotLastAdmin(ctx context.Context, user *models.User, userRoles []models.Role) error {
+func (u *AdminUsecase) ensureNotLastAdmin(ctx context.Context, user *models.User, userRoles []models.UserRoleAssignment) error {
 	if user.SuspendedAt != nil {
 		return nil
 	}
 
-	holdsAdmin := slices.ContainsFunc(userRoles, func(role models.Role) bool {
+	holdsAdmin := slices.ContainsFunc(globalAssignments(userRoles), func(role models.UserRoleAssignment) bool {
 		return role.Key != nil && *role.Key == constants.ROLE_ADMIN
 	})
 	if !holdsAdmin {

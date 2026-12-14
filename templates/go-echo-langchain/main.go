@@ -26,6 +26,7 @@ import (
 	healthAPI "go-serviceboilerplate/interfaces/http/api/health"
 	oauthAPI "go-serviceboilerplate/interfaces/http/api/oauth"
 	systemAPI "go-serviceboilerplate/interfaces/http/api/system"
+	ipExtractorInterface "go-serviceboilerplate/interfaces/http/ip_extractor"
 	authenticationsMiddleware "go-serviceboilerplate/interfaces/http/middlewares/authentications"
 	loggerMiddleware "go-serviceboilerplate/interfaces/http/middlewares/logger"
 	noStoreMiddleware "go-serviceboilerplate/interfaces/http/middlewares/no_store"
@@ -126,6 +127,7 @@ func run() int {
 	e := echo.New()
 	e.HideBanner = true
 	e.HidePort = true // startup is logged through slog
+	e.IPExtractor = ipExtractorInterface.NewIPExtractor(configs)
 	// Order matters: the request ID must exist before logging, CORS must run before anything that can reject a request
 	// (so browsers can read the error), and the timeout must wrap everything that does work
 	e.Use(requestContextMiddleware.NewRequestIDMiddleware())

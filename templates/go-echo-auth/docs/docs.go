@@ -62,7 +62,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Needs rbac_access.",
+                "description": "Needs rbac_access. The optional scope_type query filters by scope type (global or a registered one).",
                 "produces": [
                     "application/json"
                 ],
@@ -70,6 +70,14 @@ const docTemplate = `{
                     "Admin"
                 ],
                 "summary": "List roles",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only roles of this scope type",
+                        "name": "scope_type",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -91,6 +99,12 @@ const docTemplate = `{
                                 }
                             ]
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponseConfig"
+                        }
                     }
                 }
             },
@@ -100,7 +114,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Needs rbac_create. The caller can only grant permissions they hold.",
+                "description": "Needs rbac_create. scope_type defaults to global and must be registered. The caller can only grant permissions they hold, and they must fit the scope type.",
                 "consumes": [
                     "application/json"
                 ],
@@ -570,7 +584,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Needs user_management_assign_role, and the caller must hold every permission of each role added or removed. The superadmin role is never assignable.",
+                "description": "Replaces the roles of the user inside one scope. scope_type defaults to global (empty scope_id, at least one role); a scoped call needs scope_id, every role must have that scope_type, and an empty role_ids removes the user from the scope. Needs user_management_assign_role, and the caller must hold every permission of each role added or removed in the global permissions plus that scope. The superadmin role is never assignable.",
                 "consumes": [
                     "application/json"
                 ],
@@ -590,7 +604,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "The user's new role IDs",
+                        "description": "The scope and the user's new role IDs in it",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -1225,6 +1239,29 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "models.AccessResponse": {
+            "type": "object",
+            "properties": {
+                "global": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "scopes": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "models.AdminPasswordResetRequest": {
             "type": "object",
             "required": [
@@ -1262,10 +1299,17 @@ const docTemplate = `{
                 },
                 "role_ids": {
                     "type": "array",
-                    "minItems": 1,
                     "items": {
                         "type": "string"
                     }
+                },
+                "scope_id": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "scope_type": {
+                    "type": "string",
+                    "maxLength": 50
                 }
             }
         },
@@ -1356,6 +1400,10 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "scope_type": {
+                    "type": "string",
+                    "maxLength": 50
                 }
             }
         },
@@ -1392,6 +1440,9 @@ const docTemplate = `{
         "models.MeResponse": {
             "type": "object",
             "properties": {
+                "access": {
+                    "$ref": "#/definitions/models.AccessResponse"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -1406,12 +1457,6 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
-                },
-                "permissions": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
                 },
                 "roles": {
                     "type": "array",
@@ -1491,6 +1536,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "resource": {
+                    "type": "string"
+                },
+                "scope_type": {
                     "type": "string"
                 },
                 "sort_order": {
@@ -1600,6 +1648,9 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "scope_type": {
+                    "type": "string"
+                },
                 "updated_at": {
                     "type": "string"
                 }
@@ -1615,6 +1666,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "scope_id": {
+                    "type": "string"
+                },
+                "scope_type": {
                     "type": "string"
                 }
             }

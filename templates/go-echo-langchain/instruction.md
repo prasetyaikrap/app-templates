@@ -48,7 +48,7 @@ This document provides context for AI agents to understand the structure and con
 │   │   ├── oauth.go                         # OAuthClient, access token claims, OAuth requests/errors/constants
 │   │   ├── accounts.go                      # Account requests/responses (register, email flows, /auth/me), user errors and password policy
 │   │   ├── admin.go                         # Admin users and roles requests/responses and errors
-│   │   ├── role_permissions.go              # PermissionDefinition, PermissionSet, UserAccess and role errors
+│   │   ├── role_permissions.go              # PermissionDefinition, PermissionSet, UserAccess (global + scopes, `In(scopeType, scopeID)`) and role errors
 │   │   ├── mailer.go                        # EmailMessage, template names, mailer errors/constants
 │   │   ├── configs.go                       # ENVConfig and every *Config struct
 │   │   ├── constant.go                      # Headers, filter operators, LLM providers, shared errors (ErrCacheMiss, ErrMessageBrokerClosed, ErrLLMNoMessage)
@@ -102,12 +102,13 @@ This document provides context for AI agents to understand the structure and con
         ├── api/<domain>/                    # handler.go + route.go (+ helper.go, constant.go) per domain
         ├── api/health/                      # /healthz (liveness) + /readyz (readiness checks)
         ├── middlewares/
-        │   ├── authentications/handler.go   # Authenticate, RequireUser, RequireScope, RequireVerifiedEmail, RequirePermission
+        │   ├── authentications/handler.go   # Authenticate, RequireUser, RequireScope, RequireVerifiedEmail, RequirePermission, RequireScopedPermission
         │   ├── no_store/handler.go          # Cache-Control: no-store on token responses
         │   ├── rate_limit/handler.go        # Per-IP rate limit for the auth endpoints
         │   ├── logger/handler.go            # Request logging via SlogLogger (method, uri, status, latency, request_id)
         │   ├── request_context/handler.go   # Request ID + per-request timeout on the request ctx
         │   └── request_limit/handler.go     # Request body size limit (REQUEST_BODY_LIMIT)
+        ├── ip_extractor/handler.go          # Echo IPExtractor: client IP from the TCP peer, X-Forwarded-For only from TRUSTED_PROXIES
         └── validator/handler.go             # go-playground/validator wrapper for Echo
 ```
 
@@ -123,7 +124,7 @@ interfaces → applications → infrastructures → commons
 
 | Layer | Location | Responsibility |
 |---|---|---|
-| Interface | `interfaces/http/`, `interfaces/startup/` | HTTP handlers, routes, middlewares, validator, startup tasks |
+| Interface | `interfaces/http/`, `interfaces/startup/` | HTTP handlers, routes, middlewares, validator, IP extractor, startup tasks |
 | Application | `applications/usecases/` | Business logic, orchestrates repositories and security |
 | Infrastructure | `infrastructures/` | Config loading, DB/cache/storage/LLM clients, repositories, security |
 | Commons | `commons/` | Shared models, constants, utilities |
@@ -211,7 +212,7 @@ Features today: `oauth` (login and tokens), `accounts` (registration, email flow
 - Always passed as `*configurations.Configs` to infrastructure constructors, repositories and security.
 - Never instantiate configs inline — always use `configurations.NewConfigurations()`.
 - Env helpers:
-  - `GetEnv(key, required, default)` / `GetEnvInt(key, required, default)`
+  - `GetEnv(key, required, default)` / `GetEnvInt(key, required, default)` / `GetEnvList(key)` (comma-separated list)
   - `GetPostgresEnvConfig(name, prefix)` — e.g. prefix `"DB_"` reads `DB_DSN`, `DB_MAX_CONN`, ...
   - `GetRedisEnvConfig(name, prefix)` — e.g. prefix `"REDIS_"` reads `REDIS_URL`, `REDIS_KEY_PREFIX`, ...
 
@@ -305,8 +306,8 @@ Features today: `oauth` (login and tokens), `accounts` (registration, email flow
 - Routes are registered in `main.go` as: `e.Group("/domain", groupMiddlewares...)` → `handler.RegisterRoutes(group, routeMiddlewares...)`. Always pass a group, never `e`: the group carries the prefix and the middlewares of every route in it (for example `authMw.Authenticate`), and extra arguments are middlewares for individual routes.
 
 ### `interfaces/http/middlewares/`
-- **`authentications`** (depends on `usecases/authentications` through the `TokenVerifier` and `AccessLoader` interfaces): `Authenticate` (Bearer access token, case-insensitive scheme; 401 with the RFC 6750 `WWW-Authenticate` header), `OptionalAuthentication`, `RequireUser` (rejects service tokens), `RequireScope("users:read")` (service tokens only), `RequireVerifiedEmail`, `RequirePermission(keys...)` (all of them) and `RequireAnyPermission(keys...)`. The permission middlewares load the user's permissions from the database once per request, reject suspended users, and put the set in the request ctx. Apply them to route groups that need them, not globally.
-- Token claims are in the request `ctx` (`utils.AccessTokenClaimsFromContext(ctx)`, any layer) and the loaded permissions in `utils.PermissionSetFromContext(ctx)`.
+- **`authentications`** (depends on `usecases/authentications` through the `TokenVerifier` and `AccessLoader` interfaces): `Authenticate` (Bearer access token, case-insensitive scheme; 401 with the RFC 6750 `WWW-Authenticate` header), `OptionalAuthentication`, `RequireUser` (rejects service tokens), `RequireScope("users:read")` (service tokens only), `RequireVerifiedEmail`, `RequirePermission(keys...)` (all of them) and `RequireAnyPermission(keys...)` (both check the global permissions), `RequireScopedPermission(scopeType, param, keys...)` and `RequireAnyScopedPermission(...)` (see "Scoped RBAC"). The permission middlewares load the user's access from the database once per request, reject suspended users, and put the `*models.UserAccess` in the request ctx. Apply them to route groups that need them, not globally.
+- Token claims are in the request `ctx` (`utils.AccessTokenClaimsFromContext(ctx)`, any layer) and the loaded access in `utils.UserAccessFromContext(ctx)`.
 - **`no_store`**: `NewNoStoreMiddleware()` sets `Cache-Control: no-store` and `Pragma: no-cache`; `main.go` applies it on the `/oauth` group. Response headers that apply to a whole group belong in a middleware, never in `route.go`.
 - **`rate_limit`**: `NewRateLimitMiddleware(configs)`, one per-IP in-memory bucket shared by every route it is applied to.
 - **`logger`**: `NewSlogLoggerMiddleware(configs)` logs every request through `SlogLogger` with the request ID.
@@ -347,7 +348,7 @@ There are two different "contexts" in this codebase:
 3. Never store a `ctx` in a struct field, and never pass `nil` — use `context.Background()` in tests and at startup.
 4. Request-scoped values travel in `ctx`, not in function parameters or globals. Read them with the helpers in `commons/utils/context.go`:
    - `utils.RequestIDFromContext(ctx)`
-   - `utils.AccessTokenClaimsFromContext(ctx)` and `utils.PermissionSetFromContext(ctx)` (set by the auth middlewares)
+   - `utils.AccessTokenClaimsFromContext(ctx)` and `utils.UserAccessFromContext(ctx)` (set by the auth middlewares)
    - New keys go in `commons/models/constant.go` as `models.ContextKey` constants, with `With…` / `…FromContext` helpers in `commons/utils/context.go`.
 5. Log with `configs.Logger.InfoContext(ctx, ...)` (and `WarnContext`/`ErrorContext`/`DebugContext`) whenever a `ctx` is available — the logger adds `request_id` automatically.
 6. Check for cancellation in long loops: `if err := ctx.Err(); err != nil { return err }`.
@@ -391,10 +392,24 @@ The request ID comes from the incoming `X-Request-Id` header (or is generated), 
 ## Auth: how to extend
 
 - **Add a permission**: add the constant and a `PermissionDefinition` to `PERMISSION_CATALOG` in `commons/constants/role_permissions.go`. `superadmin` and `admin` pick it up automatically; give it to other system roles in `buildSystemRoles`. It is synced on the next startup. Protect a route with `authMw.RequirePermission(constants.PERMISSION_X)`.
+- **Add a scope type** (see "Scoped RBAC"): append it to `SCOPE_TYPES` in `commons/constants/role_permissions.go`, then give the permissions that belong to it that `ScopeType`.
 - **Add a system role**: add a `SystemRoleDefinition` to `SYSTEM_ROLES`. `superadmin` is never assignable through the API.
 - **Add a client**: add an entry to `files/oauth_clients.json` (see `files/oauth_clients.example.json` and the README) and restart. A confidential client needs `client_secret_env` and that env var.
 - **Add a service scope**: list it in the client's `allowed_scopes` and protect the route with `authMw.RequireScope("scope")`.
 - **Errors and constants** go in `commons/models/` (see General Conventions): `models.ErrXxx`, returned through `utils.NewClientError(models.ErrXxx)` and friends.
+
+## Scoped RBAC
+
+Roles can be granted inside one resource (a workspace, a project, ...) as well as app-wide. The templates register **no** scope type: `scopes` is `{}` until a project adds one, and there are no domain tables. A scope id is an opaque string (`varchar(100)`) the project owns.
+
+- **Register a scope type**: add its name to `SCOPE_TYPES` in `commons/constants/role_permissions.go` (`SCOPE_GLOBAL = "global"` is always valid). Startup validation (`ValidateRoleDefinitions`) rejects unknown scope types.
+- **Catalog**: every `PermissionDefinition` has a `ScopeType`, the narrowest scope a role holding it may have. `global` means global roles only; `T` means global roles and roles of scope type `T`. A scoped role holding a permission narrower than its scope is rejected (validation at startup, 400 from the API).
+- **Roles**: a `Role` has a `ScopeType`; name and key are unique per `(scope_type, name)` / `(scope_type, key)`. System roles are `global`. A custom role is created with `scope_type` (default `global`).
+- **Assignment**: `user_roles` has `scope_id` (primary key `(user_id, role_id, scope_id)`). A global role has an empty `scope_id`, a scoped role a non-empty one. `PUT /admin/users/:id/roles` takes `{scope_type, scope_id, role_ids}` and replaces the roles of that one scope only. Global needs at least one role; a scoped call may send `[]` to remove the user from the scope. The actor must hold every permission of a changed role in their global permissions plus that scope. Last-admin and superadmin rules stay global.
+- **Middlewares**: `RequirePermission` / `RequireAnyPermission` check global permissions only. `RequireScopedPermission(scopeType, param, keys...)` and `RequireAnyScopedPermission(...)` read the scope id from the route param named `param` and check `access.In(scopeType, id)` = global plus that scope, so a global permission passes a scoped check. A missing param or an unknown scope id only has the global permissions. Example: `g.GET("/workspaces/:workspace_id", h, authMw.RequireScopedPermission("workspace", "workspace_id", "workspace_read"))`.
+- **`access` contract** (`GET /auth/me`, shared with the frontend): `"access": {"global": ["perm"], "scopes": {"<scope_type>": {"<scope_id>": ["perm"]}}}`. Effective permissions inside a scope are `global` ∪ `scopes[type][id]`. Each role in `roles` carries `scope_type` and `scope_id`.
+- **Code**: `models.UserAccess{Global, Scopes, Suspended}` with `In(scopeType, scopeID)`; read it with `utils.UserAccessFromContext(ctx)`. `GET /admin/roles?scope_type=` filters roles.
+- Tests that need a scope type set `constants.SCOPE_TYPES` and restore it in `t.Cleanup`.
 
 ## Adding Another Database, Redis, Message Broker or Storage
 
@@ -508,6 +523,7 @@ See `.env_example` for examples. Durations are integers in the unit shown. Empty
 | `SERVER_READ_TIMEOUT` | No | Seconds to receive the whole request incl. body; disabled by default |
 | `SERVER_WRITE_TIMEOUT` | No | Seconds until the response is fully written; cuts off SSE streams; disabled by default |
 | `SERVER_IDLE_TIMEOUT` | No | Seconds an idle keep-alive connection stays open; disabled by default (falls back to `SERVER_READ_TIMEOUT`) |
+| `TRUSTED_PROXIES` | No | Comma-separated CIDRs or IPs of the reverse proxies whose `X-Forwarded-For` is trusted for the client IP (rate limit, session IP). Empty (default) trusts none: the IP is the direct peer. A bad entry stops startup |
 | `REQUEST_BODY_LIMIT` | No | Max request body size such as `10M`, `512K`, `1G` (413 when exceeded); default `10M`; `0` disables it |
 
 **Auth** — startup fails on an invalid value; secrets are never logged
