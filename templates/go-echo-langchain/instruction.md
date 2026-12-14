@@ -300,6 +300,7 @@ Features today: `oauth` (login and tokens), `accounts` (registration, email flow
   - `handler.go` — struct with usecase dependency + handler methods
   - `route.go` — `RegisterRoutes(g *echo.Group)` method
 - Handlers always call `utils.SuccessResponse` or `utils.ErrorResponse` — never `c.JSON` directly.
+- Only `/oauth/token` keeps the RFC 6749 shape: `utils.SuccessResponseFlat` puts the token fields at the top level plus `code` and `message`, and `writeTokenError` returns `OAuthErrorResponse` (`code`, `message`, `error` string, `error_description`). `/oauth/authorize` and `/oauth/revoke` use the standard envelopes; `writeAuthorizeError` wraps an `*models.OAuthError` into `utils.ErrorResponse` with the RFC code at `error.data.error`.
 - Bind request structs using `c.Bind(&req)`, then validate with `c.Validate(&req)`.
 - Routes are registered in `main.go` as: `e.Group("/domain", groupMiddlewares...)` → `handler.RegisterRoutes(group, routeMiddlewares...)`. Always pass a group, never `e`: the group carries the prefix and the middlewares of every route in it (for example `authMw.Authenticate`), and extra arguments are middlewares for individual routes.
 

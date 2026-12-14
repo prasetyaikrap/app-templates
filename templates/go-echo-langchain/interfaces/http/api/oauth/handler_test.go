@@ -82,6 +82,23 @@ func errorBody(t *testing.T, rec *httptest.ResponseRecorder) models.OAuthErrorRe
 	return body
 }
 
+func standardErrorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+
+	var body struct {
+		Error struct {
+			Data struct {
+				Error string `json:"error"`
+			} `json:"data"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("not an error body: %q", rec.Body.String())
+	}
+
+	return body.Error.Data.Error
+}
+
 func TestEveryOAuthResponseIsNotCacheable(t *testing.T) {
 	e := newServer(t)
 
@@ -144,7 +161,7 @@ func TestAuthorizeWithABadBodyIsAnOAuthError(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusBadRequest || errorBody(t, rec).Error != "invalid_request" {
+	if rec.Code != http.StatusBadRequest || standardErrorCode(t, rec) != "invalid_request" {
 		t.Errorf("got %d %s", rec.Code, rec.Body.String())
 	}
 }

@@ -50,6 +50,25 @@ func SuccessResponse(c echo.Context, response SuccessResponseConfig) error {
 	return c.JSON(response.Code, response)
 }
 
+// SuccessResponseFlat writes the standard success envelope with the fields of response.Data merged at the top level
+// instead of nested under "data". It is for protocols that fix the body shape (RFC 6749 token responses), where
+// clients ignore the extra "code" and "message" members. Data must encode to a JSON object.
+func SuccessResponseFlat(c echo.Context, response SuccessResponseConfig) error {
+	body := map[string]any{}
+	if response.Data != nil {
+		raw, err := json.Marshal(response.Data)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(raw, &body); err != nil {
+			return err
+		}
+	}
+	body["code"] = response.Code
+	body["message"] = response.Message
+	return c.JSON(response.Code, body)
+}
+
 func ErrorResponse(c echo.Context, err error) error {
 	if err == nil {
 		return nil

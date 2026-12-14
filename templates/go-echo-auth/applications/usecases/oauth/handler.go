@@ -110,14 +110,14 @@ func (u *OAuthUsecase) Authorize(ctx context.Context, req models.OAuthAuthorizeR
 // returned as *models.OAuthError with an RFC 6749 error code.
 func (u *OAuthUsecase) Token(ctx context.Context, req models.OAuthTokenRequest, meta models.OAuthClientMeta) (*models.TokenResponse, error) {
 	switch req.GrantType {
+	case "":
+		return nil, invalidRequest("grant_type is required")
 	case models.OAuthGrantAuthorizationCode:
 		return u.exchangeAuthorizationCode(ctx, req, meta)
 	case models.OAuthGrantRefreshToken:
 		return u.refresh(ctx, req)
 	case models.OAuthGrantClientCredentials:
 		return u.clientCredentials(req)
-	case "":
-		return nil, invalidRequest("grant_type is required")
 	default:
 		return nil, models.NewOAuthError(models.OAuthErrorUnsupportedGrantType, "grant_type is not supported", http.StatusBadRequest)
 	}

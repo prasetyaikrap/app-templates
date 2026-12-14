@@ -1048,7 +1048,7 @@ const docTemplate = `{
         },
         "/oauth/authorize": {
             "post": {
-                "description": "Checks the user's email and password and returns a 60 second authorization code bound to the PKCE code_challenge. Exchange it at /oauth/token. Errors use RFC 6749 bodies.",
+                "description": "Checks the user's email and password and returns a 60 second authorization code bound to the PKCE code_challenge. Exchange it at /oauth/token. Errors use the standard error body with the RFC 6749 code in error.data.error.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1074,13 +1074,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/models.OAuthAuthorizeResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/utils.SuccessResponseConfig"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/models.OAuthAuthorizeResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/models.OAuthErrorResponse"
+                            "$ref": "#/definitions/utils.ErrorResponseConfig"
                         }
                     },
                     "429": {
@@ -1133,7 +1145,7 @@ const docTemplate = `{
         },
         "/oauth/token": {
             "post": {
-                "description": "Form-encoded. grant_type=authorization_code (code, code_verifier, client_id), refresh_token (refresh_token, client_id) or client_credentials (HTTP Basic client authentication, optional scope). Returns an access token and, except for client_credentials, a rotated refresh token.",
+                "description": "Form-encoded. grant_type=authorization_code (code, code_verifier, client_id), refresh_token (refresh_token, client_id) or client_credentials (HTTP Basic client authentication, optional scope). Returns an RFC 6749 body (token fields at the top level, plus code and message) with an access token and, except for client_credentials, a rotated refresh token.",
                 "consumes": [
                     "application/x-www-form-urlencoded"
                 ],
@@ -1446,10 +1458,16 @@ const docTemplate = `{
         "models.OAuthErrorResponse": {
             "type": "object",
             "properties": {
+                "code": {
+                    "type": "integer"
+                },
                 "error": {
                     "type": "string"
                 },
                 "error_description": {
+                    "type": "string"
+                },
+                "message": {
                     "type": "string"
                 }
             }

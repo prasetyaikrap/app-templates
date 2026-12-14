@@ -113,7 +113,10 @@ func NewOAuthError(code, description string, status int) *OAuthError {
 	return &OAuthError{Code: code, Description: description, Status: status}
 }
 
+// OAuthErrorResponse is the RFC 6749 §5.2 body of /oauth/token errors, plus the standard code and message members
 type OAuthErrorResponse struct {
+	Code             int    `json:"code"`
+	Message          string `json:"message"`
 	Error            string `json:"error"`
 	ErrorDescription string `json:"error_description,omitempty"`
 }

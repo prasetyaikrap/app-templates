@@ -153,9 +153,13 @@ definitions:
     type: object
   models.OAuthErrorResponse:
     properties:
+      code:
+        type: integer
       error:
         type: string
       error_description:
+        type: string
+      message:
         type: string
     type: object
   models.Permission:
@@ -974,7 +978,7 @@ paths:
       - application/json
       description: Checks the user's email and password and returns a 60 second authorization
         code bound to the PKCE code_challenge. Exchange it at /oauth/token. Errors
-        use RFC 6749 bodies.
+        use the standard error body with the RFC 6749 code in error.data.error.
       parameters:
       - description: Login with PKCE challenge
         in: body
@@ -988,11 +992,16 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/models.OAuthAuthorizeResponse'
+            allOf:
+            - $ref: '#/definitions/utils.SuccessResponseConfig'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.OAuthAuthorizeResponse'
+              type: object
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/models.OAuthErrorResponse'
+            $ref: '#/definitions/utils.ErrorResponseConfig'
         "429":
           description: Too Many Requests
           schema:
@@ -1033,7 +1042,8 @@ paths:
       - application/x-www-form-urlencoded
       description: Form-encoded. grant_type=authorization_code (code, code_verifier,
         client_id), refresh_token (refresh_token, client_id) or client_credentials
-        (HTTP Basic client authentication, optional scope). Returns an access token
+        (HTTP Basic client authentication, optional scope). Returns an RFC 6749 body
+        (token fields at the top level, plus code and message) with an access token
         and, except for client_credentials, a rotated refresh token.
       parameters:
       - description: authorization_code, refresh_token or client_credentials

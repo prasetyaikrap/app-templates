@@ -297,7 +297,7 @@ swag init
 
 ## Authentication
 
-OAuth2 shaped like the standard, with one app-wide scope. Public clients (web, mobile) log in with the authorization code flow and PKCE; backend services use `client_credentials`. Errors on the OAuth endpoints are RFC 6749 bodies (`{"error": "invalid_grant", "error_description": "..."}`).
+OAuth2 shaped like the standard, with one app-wide scope. Public clients (web, mobile) log in with the authorization code flow and PKCE; backend services use `client_credentials`. `/oauth/token` follows RFC 6749 (token fields at the top level, errors as `{"error": "invalid_grant", "error_description": "..."}`, plus the standard `code` and `message`). `/oauth/authorize` and `/oauth/revoke` use the standard response envelope.
 
 ### OAuth clients file
 
