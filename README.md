@@ -11,7 +11,9 @@ GitHub and are downloaded when you run a command.
 | Template | Language | Description | Command |
 |---|---|---|---|
 | `nextjs-chakra` | node | Next.js + Chakra UI | `npm create @prasetyaikrap/nextjs-chakra my-app` |
-| `tanstack-start` | node | TanStack Start + Vite | `npm create @prasetyaikrap/tanstack-start my-app` |
+| `tanstack-start` | node | TanStack Start + Chakra UI frontend (no auth, no admin panel) | `npm create @prasetyaikrap/tanstack-start my-app` |
+| `tanstack-start-admin` | node | TanStack Start + Chakra UI with admin panel and OAuth2 login (go-echo-auth) | `npm create @prasetyaikrap/tanstack-start-admin my-app` |
+| `tanstack-start-fullstack` | node | TanStack Start + Chakra UI fullstack with Drizzle (Postgres) and session auth | `npm create @prasetyaikrap/tanstack-start-fullstack my-app` |
 | `go-echo` | go | Go Echo service | `npm create @prasetyaikrap/go-echo my-app` |
 | `go-echo-auth` | go | Go Echo service with OAuth2 authentication (authorization code + PKCE, RBAC) | `npm create @prasetyaikrap/go-echo-auth my-app` |
 | `go-echo-langchain` | go | Go Echo service with OAuth2 authentication (authorization code + PKCE, RBAC) and LangChain agents (OpenAI, Claude, Gemini, Ollama) | `npm create @prasetyaikrap/go-echo-langchain my-app` |

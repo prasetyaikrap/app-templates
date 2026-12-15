@@ -1,0 +1,218 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "49c6c2c5-635e-457b-8655-d9fcc6b653f3",
+	"prevIds": ["5cc6584b-8485-49c9-8da1-8da91e403aa5"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "user_profiles"],
+			"writes": [
+				"s|tbl|public.user_profiles",
+				"n|tbl|public.user_profiles",
+				"e|tbl|public.user_profiles",
+				"n|rel|public.user_profiles",
+				"n|type|public.user_profiles",
+				"n|rel|public.user_profiles_pkey",
+				"n|rel|public.user_profiles_user_id_key"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "drop_column",
+			"statementTarget": ["column", "public", "users", "display_name"],
+			"writes": [
+				"s|col|public.users.display_name",
+				"n|col|public.users.display_name",
+				"e|col|public.users.display_name"
+			],
+			"reads": ["n|tbl|public.users", "n|sch|public"]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "user_profiles"],
+			"writes": [
+				"s|fk|public.user_profiles.user_profiles_user_id_users_id_fkey",
+				"n|fk|public.user_profiles.user_profiles_user_id_users_id_fkey",
+				"e|fk|public.user_profiles.user_profiles_user_id_users_id_fkey",
+				"n|con|public.user_profiles.user_profiles_user_id_users_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.user_profiles",
+				"n|sch|public",
+				"n|tbl|public.users",
+				"n|sch|public",
+				"n|col|public.user_profiles.user_id",
+				"n|col|public.users.id",
+				"e|uniqueness|public.users.id"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "user_profiles",
+				"isRlsEnabled": true,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "user_profiles",
+				"name": "id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "gen_random_uuid()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "user_profiles",
+				"name": "user_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "user_profiles",
+				"name": "first_name",
+				"type": "varchar(100)",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "user_profiles",
+				"name": "last_name",
+				"type": "varchar(100)",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "user_profiles",
+				"name": "avatar",
+				"type": "varchar(2048)",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "user_profiles",
+				"name": "created_at",
+				"type": "timestamp",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "user_profiles",
+				"name": "updated_at",
+				"type": "timestamp",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "user_profiles",
+				"name": "user_profiles_user_id_users_id_fkey",
+				"nameExplicit": false,
+				"columns": ["user_id"],
+				"schemaTo": "public",
+				"tableTo": "users",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "user_profiles",
+				"name": "user_profiles_pkey",
+				"columns": ["id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "user_profiles",
+				"name": "user_profiles_user_id_key",
+				"nameExplicit": false,
+				"columns": ["user_id"],
+				"nullsNotDistinct": false,
+				"entityType": "uniques"
+			}
+		},
+		{
+			"op": "drop",
+			"key": "columns\u0000[\"public\",\"users\",\"display_name\"]"
+		}
+	]
+}

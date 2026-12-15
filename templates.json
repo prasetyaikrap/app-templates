@@ -1,7 +1,9 @@
 [
   { "name": "nextjs-chakra", "lang": "node", "description": "Next.js + Chakra UI" },
-  { "name": "tanstack-start", "lang": "node", "description": "TanStack Start + Vite" },
+  { "name": "tanstack-start", "lang": "node", "description": "TanStack Start + Chakra UI frontend (no auth, no admin panel)" },
   { "name": "go-echo", "lang": "go", "description": "Go Echo service" },
   { "name": "go-echo-auth", "lang": "go", "description": "Go Echo service with OAuth2 authentication (authorization code + PKCE, RBAC)" },
-  { "name": "go-echo-langchain", "lang": "go", "description": "Go Echo service with OAuth2 authentication (authorization code + PKCE, RBAC) and LangChain agents (OpenAI, Claude, Gemini, Ollama)" }
+  { "name": "go-echo-langchain", "lang": "go", "description": "Go Echo service with OAuth2 authentication (authorization code + PKCE, RBAC) and LangChain agents (OpenAI, Claude, Gemini, Ollama)" },
+  { "name": "tanstack-start-admin", "lang": "node", "description": "TanStack Start + Chakra UI with admin panel and OAuth2 login (go-echo-auth)" },
+  { "name": "tanstack-start-fullstack", "lang": "node", "description": "TanStack Start + Chakra UI fullstack with Drizzle (Postgres) and session auth" }
 ]

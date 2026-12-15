@@ -1,0 +1,34 @@
+# Local development database.
+# Run from the repo root so the root .env is used for the ${DB_*} values:
+#   docker compose --env-file .env -f tools/database.compose.yml up -d
+services:
+  app_db:
+    container_name: app_db
+    image: postgres:17.12
+    restart: unless-stopped
+    ports:
+      # Postgres always listens on 5432 inside the container. Bind to localhost only.
+      - "${DB_PORT}:5432"
+    volumes:
+      - app_db-pgdata:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME}
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: "2048M"
+        reservations:
+          cpus: "0.25"
+          memory: "512M"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  app_db-pgdata:
+    name: app_db-pgdata

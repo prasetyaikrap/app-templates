@@ -1,0 +1,638 @@
+{
+	"type": "base",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "5cc6584b-8485-49c9-8da1-8da91e403aa5",
+	"prevIds": ["00000000-0000-0000-0000-000000000000"],
+	"footprints": [
+		{
+			"statementType": "create_enum",
+			"statementTarget": ["enum", "public", "user_role"],
+			"writes": [
+				"s|enum|public.user_role",
+				"n|enum|public.user_role",
+				"e|enum|public.user_role",
+				"n|type|public.user_role"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "configurations"],
+			"writes": [
+				"s|tbl|public.configurations",
+				"n|tbl|public.configurations",
+				"e|tbl|public.configurations",
+				"n|rel|public.configurations",
+				"n|type|public.configurations",
+				"n|rel|public.configurations_pkey",
+				"n|rel|public.configurations_key_key"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "login_attempts"],
+			"writes": [
+				"s|tbl|public.login_attempts",
+				"n|tbl|public.login_attempts",
+				"e|tbl|public.login_attempts",
+				"n|rel|public.login_attempts",
+				"n|type|public.login_attempts",
+				"n|rel|public.login_attempts_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "sessions"],
+			"writes": [
+				"s|tbl|public.sessions",
+				"n|tbl|public.sessions",
+				"e|tbl|public.sessions",
+				"n|rel|public.sessions",
+				"n|type|public.sessions",
+				"n|rel|public.sessions_pkey",
+				"n|rel|public.sessions_token_hash_key"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "users"],
+			"writes": [
+				"s|tbl|public.users",
+				"n|tbl|public.users",
+				"e|tbl|public.users",
+				"n|rel|public.users",
+				"n|type|public.users",
+				"n|rel|public.users_pkey",
+				"n|rel|public.users_email_key"
+			],
+			"reads": ["n|sch|public", "n|enum|public.user_role"]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": [
+				"index",
+				"public",
+				"login_attempts",
+				"login_attempts_ip_created_at_idx"
+			],
+			"writes": [
+				"s|idx|public.login_attempts_ip_created_at_idx",
+				"n|idx|public.login_attempts_ip_created_at_idx",
+				"e|idx|public.login_attempts_ip_created_at_idx",
+				"n|rel|public.login_attempts_ip_created_at_idx"
+			],
+			"reads": [
+				"n|tbl|public.login_attempts",
+				"n|sch|public",
+				"n|col|public.login_attempts.ip",
+				"n|col|public.login_attempts.created_at"
+			]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": [
+				"index",
+				"public",
+				"sessions",
+				"sessions_user_id_idx"
+			],
+			"writes": [
+				"s|idx|public.sessions_user_id_idx",
+				"n|idx|public.sessions_user_id_idx",
+				"e|idx|public.sessions_user_id_idx",
+				"n|rel|public.sessions_user_id_idx"
+			],
+			"reads": [
+				"n|tbl|public.sessions",
+				"n|sch|public",
+				"n|col|public.sessions.user_id"
+			]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": [
+				"index",
+				"public",
+				"users",
+				"users_single_system_idx"
+			],
+			"writes": [
+				"s|idx|public.users_single_system_idx",
+				"n|idx|public.users_single_system_idx",
+				"e|idx|public.users_single_system_idx",
+				"n|rel|public.users_single_system_idx"
+			],
+			"reads": [
+				"n|tbl|public.users",
+				"n|sch|public",
+				"n|col|public.users.is_system"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "sessions"],
+			"writes": [
+				"s|fk|public.sessions.sessions_user_id_users_id_fkey",
+				"n|fk|public.sessions.sessions_user_id_users_id_fkey",
+				"e|fk|public.sessions.sessions_user_id_users_id_fkey",
+				"n|con|public.sessions.sessions_user_id_users_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.sessions",
+				"n|sch|public",
+				"n|tbl|public.users",
+				"n|sch|public",
+				"n|col|public.sessions.user_id",
+				"n|col|public.users.id",
+				"e|uniqueness|public.users.id"
+			]
+		}
+	],
+	"ddl": [
+		{
+			"schema": "public",
+			"name": "configurations",
+			"isRlsEnabled": true,
+			"entityType": "tables"
+		},
+		{
+			"schema": "public",
+			"name": "login_attempts",
+			"isRlsEnabled": true,
+			"entityType": "tables"
+		},
+		{
+			"schema": "public",
+			"name": "sessions",
+			"isRlsEnabled": true,
+			"entityType": "tables"
+		},
+		{
+			"schema": "public",
+			"name": "users",
+			"isRlsEnabled": true,
+			"entityType": "tables"
+		},
+		{
+			"schema": "public",
+			"name": "user_role",
+			"values": ["admin", "contributor"],
+			"entityType": "enums"
+		},
+		{
+			"schema": "public",
+			"table": "configurations",
+			"name": "id",
+			"type": "uuid",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "gen_random_uuid()",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "configurations",
+			"name": "key",
+			"type": "varchar(100)",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": null,
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "configurations",
+			"name": "app_group",
+			"type": "varchar(100)",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": null,
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "configurations",
+			"name": "is_private",
+			"type": "boolean",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "false",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "configurations",
+			"name": "data",
+			"type": "jsonb",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "'{}'",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "configurations",
+			"name": "created_at",
+			"type": "timestamp",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "now()",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "configurations",
+			"name": "updated_at",
+			"type": "timestamp",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "now()",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "login_attempts",
+			"name": "id",
+			"type": "uuid",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "gen_random_uuid()",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "login_attempts",
+			"name": "ip",
+			"type": "varchar(64)",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": null,
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "login_attempts",
+			"name": "created_at",
+			"type": "timestamp",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "now()",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "sessions",
+			"name": "id",
+			"type": "uuid",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "gen_random_uuid()",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "sessions",
+			"name": "user_id",
+			"type": "uuid",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": null,
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "sessions",
+			"name": "token_hash",
+			"type": "varchar(64)",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": null,
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "sessions",
+			"name": "expires_at",
+			"type": "timestamp",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": null,
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "sessions",
+			"name": "created_at",
+			"type": "timestamp",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "now()",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "users",
+			"name": "id",
+			"type": "uuid",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "gen_random_uuid()",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "users",
+			"name": "email",
+			"type": "varchar(255)",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": null,
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "users",
+			"name": "password_hash",
+			"type": "varchar(255)",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": null,
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "users",
+			"name": "display_name",
+			"type": "varchar(100)",
+			"typeSchema": null,
+			"notNull": false,
+			"dimensions": 0,
+			"default": null,
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "users",
+			"name": "role",
+			"type": "user_role",
+			"typeSchema": "public",
+			"notNull": true,
+			"dimensions": 0,
+			"default": "'contributor'",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "users",
+			"name": "is_system",
+			"type": "boolean",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "false",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "users",
+			"name": "disabled_at",
+			"type": "timestamp",
+			"typeSchema": null,
+			"notNull": false,
+			"dimensions": 0,
+			"default": null,
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "users",
+			"name": "created_at",
+			"type": "timestamp",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "now()",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "users",
+			"name": "updated_at",
+			"type": "timestamp",
+			"typeSchema": null,
+			"notNull": true,
+			"dimensions": 0,
+			"default": "now()",
+			"generated": null,
+			"identity": null,
+			"entityType": "columns"
+		},
+		{
+			"schema": "public",
+			"table": "login_attempts",
+			"name": "login_attempts_ip_created_at_idx",
+			"nameExplicit": true,
+			"columns": [
+				{
+					"value": "ip",
+					"isExpression": false,
+					"asc": true,
+					"nullsFirst": false,
+					"opclass": null
+				},
+				{
+					"value": "created_at",
+					"isExpression": false,
+					"asc": true,
+					"nullsFirst": false,
+					"opclass": null
+				}
+			],
+			"isUnique": false,
+			"where": null,
+			"with": "",
+			"method": "btree",
+			"entityType": "indexes"
+		},
+		{
+			"schema": "public",
+			"table": "sessions",
+			"name": "sessions_user_id_idx",
+			"nameExplicit": true,
+			"columns": [
+				{
+					"value": "user_id",
+					"isExpression": false,
+					"asc": true,
+					"nullsFirst": false,
+					"opclass": null
+				}
+			],
+			"isUnique": false,
+			"where": null,
+			"with": "",
+			"method": "btree",
+			"entityType": "indexes"
+		},
+		{
+			"schema": "public",
+			"table": "users",
+			"name": "users_single_system_idx",
+			"nameExplicit": true,
+			"columns": [
+				{
+					"value": "is_system",
+					"isExpression": false,
+					"asc": true,
+					"nullsFirst": false,
+					"opclass": null
+				}
+			],
+			"isUnique": true,
+			"where": "\"is_system\" = true",
+			"with": "",
+			"method": "btree",
+			"entityType": "indexes"
+		},
+		{
+			"schema": "public",
+			"table": "sessions",
+			"name": "sessions_user_id_users_id_fkey",
+			"nameExplicit": false,
+			"columns": ["user_id"],
+			"schemaTo": "public",
+			"tableTo": "users",
+			"columnsTo": ["id"],
+			"onUpdate": "NO ACTION",
+			"onDelete": "CASCADE",
+			"entityType": "fks"
+		},
+		{
+			"schema": "public",
+			"table": "configurations",
+			"name": "configurations_pkey",
+			"columns": ["id"],
+			"nameExplicit": false,
+			"entityType": "pks"
+		},
+		{
+			"schema": "public",
+			"table": "login_attempts",
+			"name": "login_attempts_pkey",
+			"columns": ["id"],
+			"nameExplicit": false,
+			"entityType": "pks"
+		},
+		{
+			"schema": "public",
+			"table": "sessions",
+			"name": "sessions_pkey",
+			"columns": ["id"],
+			"nameExplicit": false,
+			"entityType": "pks"
+		},
+		{
+			"schema": "public",
+			"table": "users",
+			"name": "users_pkey",
+			"columns": ["id"],
+			"nameExplicit": false,
+			"entityType": "pks"
+		},
+		{
+			"schema": "public",
+			"table": "configurations",
+			"name": "configurations_key_key",
+			"nameExplicit": false,
+			"columns": ["key"],
+			"nullsNotDistinct": false,
+			"entityType": "uniques"
+		},
+		{
+			"schema": "public",
+			"table": "sessions",
+			"name": "sessions_token_hash_key",
+			"nameExplicit": false,
+			"columns": ["token_hash"],
+			"nullsNotDistinct": false,
+			"entityType": "uniques"
+		},
+		{
+			"schema": "public",
+			"table": "users",
+			"name": "users_email_key",
+			"nameExplicit": false,
+			"columns": ["email"],
+			"nullsNotDistinct": false,
+			"entityType": "uniques"
+		}
+	]
+}
