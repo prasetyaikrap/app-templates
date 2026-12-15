@@ -79,16 +79,20 @@ Both checks must pass before you open a pull request.
 | `bun run validate` | Check `templates.json`, the template folders, `_pm/` files and `docs/package-readme.md` |
 | `bun run build` | Build `dist/` |
 | `bun run build:packages` | Validate, build, and generate `.packages/app` |
-| `bun run dev -- <args>` | Run the CLI from source |
+| `bun run dev -- <args>` | Run the CLI from source (from a scratch folder, see "Trying your changes") |
 | `bun run import <src> <name> --lang <node\|go\|python> --desc "..."` | Copy a boilerplate into `templates/<name>` and register it |
 | `node scripts/publish-packages.mjs --dry` | Preview publishing (after `build:packages`) |
 | `bun run publish:packages` | Build and publish `@pipkit/create-app` (maintainers only) |
 
 ### Trying your changes
 
-- **CLI code:** `bun run dev -- my-app -t go-echo` runs it from source. It downloads templates from GitHub, so it only
-  sees what is pushed. To try unpushed template changes, push a test branch and point `BRANCH` in `src/config.ts` at
-  it. Don't commit that change.
+- **CLI code:** run it from source in an empty scratch folder, so the project it creates doesn't land inside this repo:
+  ```bash
+  mkdir -p /tmp/scratch && cd /tmp/scratch
+  bunx tsx /path/to/app-templates/src/index.ts my-app -t go-echo
+  ```
+  The CLI downloads templates from GitHub, so it only sees what is pushed. To try unpushed template changes, push a test
+  branch and add `--ref <branch>` (also accepts a tag). No source edit is needed.
 - **Setup code** (rename module, package manager overrides) can be tried on a local copy without any download:
   ```bash
   cp -r templates/go-echo /tmp/try
@@ -194,6 +198,10 @@ purpose).
 
 You only need to publish when the CLI, `scripts/` or `docs/package-readme.md` change. Adding or changing a template
 does not need a release.
+
+Every push to `master` is live for all users, because templates are downloaded from that branch. Users can pin a
+tag with `--ref`, so tagging template versions that you consider stable (for example `templates-2026-12`) gives them a
+fallback if `master` is ever broken.
 
 ## More
 

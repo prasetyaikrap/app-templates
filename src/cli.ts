@@ -51,7 +51,7 @@ function cliVersion(): string {
  * @throws Error on an unknown template name, or when `--yes` is used without `--template`.
  */
 async function pickTemplate(args: CliArgs): Promise<TemplateEntry> {
-  const templates = await fetchTemplates();
+  const templates = await fetchTemplates(args.ref);
   if (args.template) {
     const found = templates.find((t) => t.name === args.template);
     if (!found) {
@@ -158,9 +158,15 @@ async function confirmOverwrite(target: ProjectTarget, args: CliArgs): Promise<n
  * @param template The template to download.
  * @param dir Absolute path of the target directory.
  * @param replaceExisting Whether the target's current contents (except `.git`) are removed.
+ * @param ref Branch or tag of the repository to download from.
  */
-async function downloadInto(template: TemplateEntry, dir: string, replaceExisting: boolean): Promise<void> {
-  const source = `gh:${REPO}/templates/${template.name}#${BRANCH}`;
+async function downloadInto(
+  template: TemplateEntry,
+  dir: string,
+  replaceExisting: boolean,
+  ref: string,
+): Promise<void> {
+  const source = `gh:${REPO}/templates/${template.name}#${ref}`;
   if (!replaceExisting) {
     await downloadTemplate(source, { dir, force: true });
     return;
@@ -190,6 +196,7 @@ export async function run() {
   }
 
   p.intro(CLI_NAME);
+  if (args.ref) p.log.info(`Using templates from "${args.ref}"`);
 
   const template = await pickTemplate(args);
   if (!LANGS.includes(template.lang)) {
@@ -209,7 +216,7 @@ export async function run() {
   const spinner = p.spinner();
   spinner.start("Downloading template");
   try {
-    await downloadInto(template, target.dir, removing > 0);
+    await downloadInto(template, target.dir, removing > 0, args.ref ?? BRANCH);
   } catch (err) {
     spinner.error("Download failed");
     throw err;

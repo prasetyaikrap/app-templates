@@ -64,6 +64,7 @@ failed download or a cancelled prompt leaves your files alone.
 | Option | What it does |
 |---|---|
 | `-t, --template <name>` | Pick the template without the menu |
+| `--ref <name>` | Branch or tag of the templates to download (default: `master`). Pin a tag for a fixed version |
 | `--pm <npm\|pnpm\|yarn\|bun>` | Package manager for Node templates. Without it you are asked, with the one you ran the command with preselected |
 | `-y, --yes` | Never prompt: use the default name and the detected package manager (needs `--template`) |
 | `--overwrite` | Empty a non-empty target folder without asking (with `--yes`, a non-empty folder is an error unless this is set) |

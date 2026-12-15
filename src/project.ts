@@ -81,15 +81,6 @@ export function countEntries(dir: string): number {
 }
 
 /**
- * Tells whether a directory can be scaffolded into without asking.
- * @param dir Absolute path.
- * @returns True when the path does not exist, or is a directory holding nothing but `.git`.
- */
-export function isEmptyDir(dir: string): boolean {
-  return countEntries(dir) === 0;
-}
-
-/**
  * Removes everything inside a directory except `.git`. A file at the path is removed instead.
  * @param dir Absolute path of the target directory.
  * @throws Error when the path is the filesystem root or the home directory.
