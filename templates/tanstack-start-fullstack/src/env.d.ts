@@ -2,7 +2,12 @@
 
 interface ImportMetaEnv {
 	// Client-side environment variables
-	readonly VITE_APP_NAME: string;
+	readonly VITE_APP_ENV?: string;
+	readonly VITE_APP_HOST?: string;
+	readonly VITE_APP_ID?: string;
+	readonly VITE_APP_VERSION?: string;
+	readonly VITE_APP_SOCKET_HOST?: string;
+	readonly VITE_APP_GOOGLE_ADSENSE_ACCOUNT?: string;
 }
 
 interface ImportMeta {
