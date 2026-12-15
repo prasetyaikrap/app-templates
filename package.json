@@ -1,37 +1,36 @@
 {
-  "name": "@prasetyaikrap/create",
+  "name": "@pipkit/create-app",
   "version": "1.1.0",
+  "private": true,
   "description": "Scaffold a new project from prasetyaikrap/app-templates",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prasetyaikrap/app-templates.git"
+  },
+  "homepage": "https://github.com/prasetyaikrap/app-templates#readme",
   "type": "module",
-  "bin": {
-    "create": "dist/index.js"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
-  "files": [
-    "dist"
-  ],
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "scripts": {
-    "build": "tsup src/index.ts src/cli.ts --format esm --no-splitting --clean",
+    "build": "tsup",
     "build:packages": "bun run validate && bun run build && node scripts/build-packages.mjs",
     "publish:packages": "bun run build:packages && node scripts/publish-packages.mjs",
+    "prepublishOnly": "echo 'Do not publish from the repo root. Run: bun run publish:packages' && exit 1",
     "dev": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "validate": "node scripts/validate.mjs",
     "import": "node scripts/import-template.mjs"
   },
   "dependencies": {
-    "@clack/prompts": "latest",
-    "giget": "latest"
+    "@clack/prompts": "^1.9.0",
+    "giget": "^3.3.2"
   },
   "devDependencies": {
-    "@types/node": "latest",
-    "tsup": "latest",
-    "tsx": "latest",
-    "typescript": "latest"
+    "@types/node": "^26.6.12",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
   }
 }

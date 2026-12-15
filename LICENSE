@@ -1,0 +1,56 @@
+app-templates License
+
+Copyright (c) 2026 Prasetya Priyadi. All rights reserved, except as granted below.
+
+Definitions
+
+"Software" means the @pipkit/create-app command line tool, the template files in the templates/ folder, and every
+other file in this repository.
+
+"Generated Project" means a project you create by running the Software, together with everything you add to it.
+
+1. Permission
+
+You may use the Software free of charge for personal, educational and commercial purposes, including inside a
+company, and you may modify it for your own use.
+
+You may use a Generated Project for any purpose. This includes selling, licensing or hosting the application, product
+or service you build with it, under any license you choose. You do not need to give credit in a Generated Project.
+
+2. Restrictions
+
+You may not:
+
+a) sell, resell, sublicense, rent or otherwise charge for the Software, or for a copy, fork or modified version of it,
+   on its own or as part of a bundle, course, marketplace listing or subscription;
+
+b) publish or distribute the Software, or a copy or modified version of it, as your own template, boilerplate,
+   starter kit, scaffolding tool, package or code collection, whether free or paid, and whether under its own name or
+   a different one. This also applies to a Generated Project that is published mainly to serve as a template,
+   boilerplate or starter for other people;
+
+c) remove or change the copyright and license notices in the Software.
+
+Forking this repository on GitHub in order to propose changes back to it is allowed.
+
+3. Third-party software
+
+The Software depends on, and its templates use, third-party libraries and frameworks. Each of them is licensed under
+its own terms, which continue to apply to it. This license does not change them.
+
+4. Termination
+
+Your rights under this license end automatically if you break section 2. Generated Projects you created before that
+point, and that are not themselves a breach of section 2, are not affected.
+
+5. No warranty
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+6. Other uses
+
+Anything this license does not allow needs written permission from the author. Contact the author through
+https://github.com/prasetyaikrap/app-templates.

@@ -1,5 +1,4 @@
 [
-  { "name": "nextjs-chakra", "lang": "node", "description": "Next.js + Chakra UI" },
   { "name": "tanstack-start", "lang": "node", "description": "TanStack Start + Chakra UI frontend (no auth, no admin panel)" },
   { "name": "go-echo", "lang": "go", "description": "Go Echo service" },
   { "name": "go-echo-auth", "lang": "go", "description": "Go Echo service with OAuth2 authentication (authorization code + PKCE, RBAC)" },

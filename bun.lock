@@ -5,14 +5,14 @@
     "": {
       "name": "create-praz",
       "dependencies": {
-        "@clack/prompts": "latest",
-        "giget": "latest",
+        "@clack/prompts": "^1.9.0",
+        "giget": "^3.3.2",
       },
       "devDependencies": {
-        "@types/node": "latest",
-        "tsup": "latest",
-        "tsx": "latest",
-        "typescript": "latest",
+        "@types/node": "^26.6.12",
+        "tsup": "^9.0.0",
+        "tsx": "^4.23.16",
+        "typescript": "^7.0.2",
       },
     },
   },

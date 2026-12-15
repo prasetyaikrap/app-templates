@@ -1,4 +1,4 @@
-// Publishes every generated package in .packages/. Pass --dry to preview.
+// Publishes every generated package in .packages/ (just @pipkit/create-app). Pass --dry to preview.
 import { execSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 
